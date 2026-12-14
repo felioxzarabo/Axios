@@ -270,30 +270,43 @@ fn render_top_bar(
                 state.show_connect_modal = true;
             }
 
-            if !matches!(state.hw_link.mode, ConnectionMode::Demo) {
-                if state.net_link_lost {
-                    if draw_pill_button(
-                        ui,
-                        "\u{f071} SINAL PERDIDO! Reconectar",
-                        true,
-                        Color32::from_rgb(231, 76, 60),
-                        Vec2::new(172.0, 22.0),
+            {
+                let (wifi_col, wifi_tip) = if matches!(state.hw_link.mode, ConnectionMode::Demo) {
+                    (
+                        Color32::from_rgb(220, 38, 38),
+                        "Desconectado — clique para conectar à mesa".to_string(),
                     )
-                    .clicked()
-                    {
+                } else if state.net_link_lost {
+                    (
+                        Color32::from_rgb(220, 38, 38),
+                        "Sinal perdido — clique para reconectar".to_string(),
+                    )
+                } else {
+                    let ping = state.net_ping_ms.max(1);
+                    let col = if ping <= 100 {
+                        Color32::from_rgb(46, 204, 113)
+                    } else if ping <= 150 {
+                        Color32::from_rgb(241, 196, 15)
+                    } else {
+                        Color32::from_rgb(255, 118, 117)
+                    };
+                    (col, format!("Conectado — latência: {} ms", ping))
+                };
+
+                let (w_rect, w_resp) = ui.allocate_exact_size(Vec2::new(24.0, 22.0), egui::Sense::click());
+                ui.painter().text(
+                    w_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "\u{f1eb}",
+                    egui::FontId::proportional(13.5),
+                    wifi_col,
+                );
+                if w_resp.on_hover_text(wifi_tip).clicked() {
+                    if matches!(state.hw_link.mode, ConnectionMode::Demo) {
+                        state.show_connect_modal = true;
+                    } else if state.net_link_lost {
                         state.reconnect_last_hardware();
                     }
-                } else {
-                    ui.label(
-                        RichText::new(format!("\u{f1eb} {}ms", state.net_ping_ms.max(1)))
-                            .size(10.5)
-                            .strong()
-                            .color(if state.net_ping_ms > 120 {
-                                Color32::from_rgb(243, 156, 18)
-                            } else {
-                                Color32::from_rgb(46, 204, 113)
-                            }),
-                    );
                 }
             }
 

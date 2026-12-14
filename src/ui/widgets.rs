@@ -1391,7 +1391,10 @@ pub fn draw_channel_strip(
     let strip_height = strip_height.max(120.0);
 
     let (rect, strip_resp) = ui.allocate_exact_size(Vec2::new(strip_w, strip_height), Sense::click());
-    if strip_resp.clicked() {
+    if strip_resp.double_clicked() {
+        state.selected_channel = sel;
+        state.top_tab = crate::model::TopNavTab::EditChannel;
+    } else if strip_resp.clicked() {
         if ui.input(|i| i.modifiers.command) {
             state.ctrl_link_channel(sel);
         } else {
@@ -2071,10 +2074,10 @@ pub fn draw_channel_strip(
         ui.id().with(("scribble", flat_id)),
         Sense::click(),
     )
-    .on_hover_text("Duplo clique para renomear | Botão direito para mudar cor e opções");
+    .on_hover_text("Duplo clique para editar canal | Botão direito para renomear, mudar cor e opções");
     if scribble_resp.double_clicked() {
-        state.renaming_channel = Some(sel);
-        state.rename_buffer = state.channel_name(sel).to_string();
+        state.selected_channel = sel;
+        state.top_tab = crate::model::TopNavTab::EditChannel;
     } else if scribble_resp.clicked() {
         if ui.input(|i| i.modifiers.command) {
             state.ctrl_link_channel(sel);

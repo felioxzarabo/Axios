@@ -1253,11 +1253,10 @@ void draw_channel_strip(Axios24State& state, SelectedChannel sel, float strip_w,
     dl->PopClipRect();
     ImGui::SetCursorScreenPos(sa);
     bool sc_clicked = ImGui::InvisibleButton("##scribble", v2(sb.x - sa.x, sb.y - sa.y));
-    ImGui::SetItemTooltip("Duplo clique para renomear | Botão direito para mudar cor e opções");
+    ImGui::SetItemTooltip("Duplo clique para editar canal | Botão direito para renomear, mudar cor e opções");
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        state.renaming_channel = sel;
-        state.rename_buffer = state.channel_name(sel);
-        g_rename_focus_pending = true;
+        state.selected_channel = sel;
+        state.top_tab = TopNavTab::EditChannel;
     } else if (sc_clicked) {
         if (io.KeyCtrl) state.ctrl_link_channel(sel);
         else state.selected_channel = sel;
@@ -1267,11 +1266,16 @@ void draw_channel_strip(Axios24State& state, SelectedChannel sel, float strip_w,
         ImGui::EndPopup();
     }
 
-    // Click on empty strip background selects channel
+    // Click / Double-click on empty strip background selects or opens Edit Channel
     if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(ra, rb) &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) {
-        if (io.KeyCtrl) state.ctrl_link_channel(sel);
-        else state.selected_channel = sel;
+        !ImGui::IsAnyItemHovered()) {
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            state.selected_channel = sel;
+            state.top_tab = TopNavTab::EditChannel;
+        } else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (io.KeyCtrl) state.ctrl_link_channel(sel);
+            else state.selected_channel = sel;
+        }
     }
 
     // Reserve the strip footprint in layout

@@ -352,19 +352,38 @@ void render_top_bar(Axios24State& state, ImTextureID ferris_logo, float full_w) 
         }
     }
 
-    if (!state.hw_link.mode.is_demo()) {
-        if (state.net_link_lost) {
-            wrap_next(176.0f, 6.0f);
-            if (draw_pill_button("\xEF\x81\xB1 SINAL PERDIDO! Reconectar", true, rgba(231, 76, 60), v2(174, row_h))) {
+    {
+        ImU32 wifi_col = rgba(220, 38, 38);
+        char wifi_tip[96];
+        if (state.hw_link.mode.is_demo()) {
+            wifi_col = rgba(220, 38, 38);
+            std::snprintf(wifi_tip, sizeof(wifi_tip), "Desconectado — clique para conectar à mesa");
+        } else if (state.net_link_lost) {
+            wifi_col = rgba(220, 38, 38);
+            std::snprintf(wifi_tip, sizeof(wifi_tip), "Sinal perdido — clique para reconectar");
+        } else {
+            uint32_t ping = std::max<uint32_t>(state.net_ping_ms, 1);
+            if (ping <= 100) {
+                wifi_col = rgba(46, 204, 113);
+            } else if (ping <= 150) {
+                wifi_col = rgba(241, 196, 15);
+            } else {
+                wifi_col = rgba(255, 118, 117);
+            }
+            std::snprintf(wifi_tip, sizeof(wifi_tip), "Conectado — latência: %u ms", ping);
+        }
+        wrap_next(24.0f, 6.0f);
+        ImVec2 wa = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##wifi_status", v2(24.0f, row_h))) {
+            if (state.hw_link.mode.is_demo()) {
+                state.show_connect_modal = true;
+            } else if (state.net_link_lost) {
                 state.reconnect_last_hardware();
             }
-        } else {
-            char pbuf[32];
-            std::snprintf(pbuf, sizeof(pbuf), "\xEF\x87\xAB %ums", std::max<uint32_t>(state.net_ping_ms, 1));
-            wrap_next(56.0f, 6.0f);
-            ImU32 pcol = (state.net_ping_ms > 120) ? rgba(243, 156, 18) : rgba(46, 204, 113);
-            draw_row_label(pbuf, pcol, row_h, 10.5f);
         }
+        ImGui::SetItemTooltip("%s", wifi_tip);
+        add_text_aligned(ImGui::GetWindowDrawList(), v2(wa.x + 12.0f, wa.y + row_h * 0.5f), 0.5f, 0.5f,
+                         "\xEF\x87\xAB", wifi_col, fs(13.0f));
     }
 
     if (!state.undo_stack.empty()) {

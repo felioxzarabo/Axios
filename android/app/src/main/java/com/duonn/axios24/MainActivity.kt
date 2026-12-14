@@ -14,9 +14,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -447,6 +449,7 @@ fun VuMeterBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PortraitChannelRow(vm: AxiosViewModel, sel: SelectedChannel, tick: Int) {
     val _t = tick
@@ -461,7 +464,13 @@ fun PortraitChannelRow(vm: AxiosViewModel, sel: SelectedChannel, tick: Int) {
             .fillMaxWidth()
             .background(if (isSel) Color(0xFF1B283C) else Color(0xFF131B28), RoundedCornerShape(6.dp))
             .border(1.dp, if (isSel) Color(0xFF00D8FF) else Color(0xFF243248), RoundedCornerShape(6.dp))
-            .clickable { vm.selectedChannel = sel }
+            .combinedClickable(
+                onClick = { vm.selectedChannel = sel },
+                onDoubleClick = {
+                    vm.selectedChannel = sel
+                    vm.activeTab = MainTab.EDIT
+                }
+            )
             .padding(8.dp)
     ) {
         Row(
@@ -544,6 +553,7 @@ fun PortraitChannelRow(vm: AxiosViewModel, sel: SelectedChannel, tick: Int) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LandscapeChannelCard(vm: AxiosViewModel, sel: SelectedChannel, tick: Int) {
     val _t = tick
@@ -559,7 +569,13 @@ fun LandscapeChannelCard(vm: AxiosViewModel, sel: SelectedChannel, tick: Int) {
             .fillMaxHeight()
             .background(if (isSel) Color(0xFF1B283C) else Color(0xFF131B28), RoundedCornerShape(6.dp))
             .border(1.dp, if (isSel) Color(0xFF00D8FF) else Color(0xFF243248), RoundedCornerShape(6.dp))
-            .clickable { vm.selectedChannel = sel }
+            .combinedClickable(
+                onClick = { vm.selectedChannel = sel },
+                onDoubleClick = {
+                    vm.selectedChannel = sel
+                    vm.activeTab = MainTab.EDIT
+                }
+            )
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
