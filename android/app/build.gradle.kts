@@ -12,8 +12,8 @@ android {
         applicationId = "com.duonn.axios24"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "0.5.0"
+        versionCode = 51
+        versionName = "0.5.1"
     }
 
     buildTypes {

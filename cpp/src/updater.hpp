@@ -7,7 +7,7 @@
 namespace axios24 {
 
 inline constexpr const char* GITHUB_REPO = "leandrop2103/axios24-rust";
-inline constexpr const char* CURRENT_VERSION = "0.5.0";
+inline constexpr const char* CURRENT_VERSION = "0.5.1";
 
 struct ReleaseUpdateInfo {
     std::string tag;
