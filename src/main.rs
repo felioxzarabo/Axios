@@ -282,6 +282,7 @@ mod tests {
         assert!(outgoing.try_recv().is_err());
         state.recall_safe_channels[0] = false;
         state.recall_scene(1);
+        assert_eq!(state.active_scene_idx, 1, "live recall must select the requested save slot");
         let frames: Vec<_> = outgoing.try_iter().collect();
         assert_eq!(frames.iter().filter(|f| parse_frame(f).unwrap().0 == 0x01).count(), 1);
         assert!(!frames.iter().any(|f| parse_frame(f).unwrap().0 == 0x03));

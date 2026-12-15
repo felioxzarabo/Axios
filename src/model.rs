@@ -1928,6 +1928,7 @@ impl Axios24State {
                     self.toast("Troca de cena bloqueada: aguarde resposta da mesa e firmware reconhecido.");
                     return;
                 }
+                self.active_scene_idx = idx;
                 self.hw_link.send_frame(build_scene_op_frame((idx + 1) as u8, false));
                 self.hw_link.read_all_registers();
                 self.toast("Solicitação de troca de cena enviada; lendo o estado da mesa.");
