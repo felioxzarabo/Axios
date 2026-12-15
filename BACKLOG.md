@@ -1,11 +1,11 @@
 # Backlog Axios
 
-## Interface — observações do teste visual
+## Interface — ajustes implementados, aguardando revisão visual
 
-- [ ] Knobs: aumentar a folga entre rótulo, círculo e valor, nos modos Normal e Analógico. Avaliar raio visual 2 px menor sem reduzir a área clicável. Inclui Threshold, Ratio, Gain, Attack, Release, PAN, COMP e EQ.
-- [ ] Grupos DCA/MUTE: separar as duas linhas verticalmente em mais 1–2 px.
-- [ ] Envios PRE/POST: aumentar o espaçamento vertical entre os botões e os elementos vizinhos.
-- [ ] Faders: reservar meia altura do puxador nas extremidades; no mínimo, o puxador inteiro deve ficar visível acima do box do nome do canal. Preservar a faixa de dB e verificar também a posição máxima.
+- [x] Knobs: raio visual 2 px menor, centro 2 px abaixo e mais 2 px de altura para o valor, preservando a largura e a área clicável. Componente comum aos modos Normal e Analógico.
+- [x] Grupos DCA/MUTE: mais 2 px entre as duas linhas.
+- [x] Envios PRE/POST: mais 2 px entre as linhas de envios AUX.
+- [x] Faders: reservar meia altura do puxador mais 2 px nas extremidades. Faixa de dB preservada; teste de contenção nas posições mínima e máxima. Em espaços insuficientes, não desenhar o fader sobre a faixa do nome.
 - [ ] Conferir os ajustes em diferentes escalas de tela e nas duas visualizações.
 
 ## Funcionamento e segurança

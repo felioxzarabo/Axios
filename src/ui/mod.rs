@@ -1954,6 +1954,7 @@ fn render_edit_channel_page(ui: &mut Ui, state: &mut Axios24State) {
                         }
                     }
                 });
+                ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.label("MUTE:");
                     for mg in 0..4 {
@@ -2148,6 +2149,9 @@ fn render_edit_channel_page(ui: &mut Ui, state: &mut Axios24State) {
                 });
                 ui.add_space(3.0);
                 for aux in 0..8 {
+                    if aux > 0 {
+                        ui.add_space(2.0);
+                    }
                     ui.horizontal(|ui| {
                         let pre = state.input_aux_pre_fader(in_ch, aux);
                         if draw_pill_button(
