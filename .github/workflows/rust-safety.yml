@@ -15,7 +15,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo update -p axios24
       - name: Resolved lockfile
         uses: actions/upload-artifact@v4
         with:

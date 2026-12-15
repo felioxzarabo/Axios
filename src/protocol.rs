@@ -393,7 +393,7 @@ pub fn encode_official_scn_preserving(
     });
     for (r, &v) in regs.iter().enumerate() {
         let d = layout.to_device(r as u16) as usize;
-        if d < dev.len() { dev[d] = v; }
+        if d < dev.len() && source.is_none_or(|s| s.regs[r] != v) { dev[d] = v; }
     }
     let mut data = String::with_capacity(dev.len() * 8);
     for (r, v) in dev.iter().enumerate() { let _ = write!(data, "{:04X}{:04X}", r, v); }

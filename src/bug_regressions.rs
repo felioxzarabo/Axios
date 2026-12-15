@@ -147,6 +147,36 @@ fn source_image_survives_import_save_and_export() {
     let exported=decode_official_scn(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!(exported.device_regs[0xB2F],10);assert_eq!(exported.device_regs[0xC25],0x1234);
     assert_eq!(exported.document["custom_metadata"]["keep"],true);
+    // A restart must recover the complete source from its companion file.
+    let mut reloaded=Axios24State::from_preset_path(st.preset_bin_path.clone());
+    reloaded.export_scn_file(&out);
+    let restored=decode_official_scn(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(restored.device_regs[0xB2F],10);
+    assert_eq!(restored.device_regs[0xC25],0x1234);
+    assert_eq!(restored.document["custom_metadata"]["keep"],true);
+}
+
+#[test]
+fn complete_live_capture_retains_unknown_registers() {
+    let mut st=Axios24State::new();st.demo_running=false;
+    let names=std::array::from_fn(|i|format!("CH{i}"));
+    let bytes=encode_official_scn(1,"Live",&names,&DEFAULT_REGS,FirmwareLayout::Ax24e2511);
+    let mut image=decode_official_scn(&bytes).unwrap();
+    image.device_regs[0xB2F]=10;image.device_regs[0xC25]=0x1234;
+    let (link,_out,incoming)=HardwareLink::test_channels();st.hw_link=link;
+    incoming.send(NetEvent::DeviceDiscovered(DiscoveredDevice{
+        name:"AX24E".into(),ip:"127.0.0.1".into(),fw_version:"AX24E.25.11.01.001".into()
+    })).unwrap();
+    incoming.send(NetEvent::ParamUpdates(image.device_regs.iter().enumerate()
+        .map(|(r,&v)|(r as u16,v)).collect())).unwrap();
+    st.tick(0.01);
+    assert!(st.live_scene_seen.iter().all(|v|*v));
+    let path=st.preset_bin_path.with_extension("live.scn");st.export_scn_file(&path);
+    let exported=decode_official_scn(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(exported.device_regs[0xB2F],10);assert_eq!(exported.device_regs[0xC25],0x1234);
+    st.recall_scene(1);assert!(!st.live_scene_seen.iter().all(|v|*v));
+    st.save_scene(1);
+    assert!(st.status_toast.as_ref().unwrap().0.contains("leitura completa"));
 }
 
 #[test]

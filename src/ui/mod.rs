@@ -1854,7 +1854,7 @@ fn render_edit_channel_page(ui: &mut Ui, state: &mut Axios24State) {
                     ui.add_space(6.0);
                 }
 
-                ui.add_enabled_ui(group == 1, |ui| {
+                if group == 1 {
                 ui.label(
                     RichText::new("NOISE GATE")
                         .size(12.5)
@@ -1943,7 +1943,7 @@ fn render_edit_channel_page(ui: &mut Ui, state: &mut Axios24State) {
                     }
                 });
 
-                });
+                }
                 ui.separator();
                 ui.label(
                     RichText::new("GRUPOS DCA & MUTE DESTE CANAL")

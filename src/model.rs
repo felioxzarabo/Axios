@@ -557,12 +557,16 @@ impl Axios24State {
             std::env::temp_dir().join(format!("axios-test-{}-{}.bin", std::process::id(),
                 NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
         };
+        Self::from_preset_path(preset_bin_path)
+    }
+
+    pub fn from_preset_path(preset_bin_path: PathBuf) -> Self {
         let mut load_error = None;
         let scenes = load_or_create_preset_bin(&preset_bin_path).unwrap_or_else(|e| {
             load_error = Some(e.to_string());
             vec![DEFAULT_REGS; 16]
         });
-        let scene_sources = (0..16).map(|i| fs::read(preset_bin_path.with_extension(format!("scene{:02}.scn", i+1)))
+        let scene_sources: Vec<Option<OfficialSceneFile>> = (0..16).map(|i| fs::read(preset_bin_path.with_extension(format!("scene{:02}.scn", i+1)))
             .ok().and_then(|b| decode_official_scn(&b))).collect();
         let mut regs = scenes.first().copied().unwrap_or(DEFAULT_REGS);
         // Enable MAIN L & R stereo link by default if not explicitly set
@@ -570,7 +574,8 @@ impl Axios24State {
             regs[0xBCC] |= 1 << 4;
         }
 
-        let scene_names = std::array::from_fn(|i| format!("Scene{}", i + 1));
+        let scene_names = std::array::from_fn(|i| scene_sources[i].as_ref()
+            .map(|source| source.name.clone()).unwrap_or_else(|| format!("Scene{}", i+1)));
         let mut channel_names = std::array::from_fn(|_| String::new());
         // Default channel names matching fcn.00452f50
         for i in 0..24 {
@@ -600,6 +605,9 @@ impl Axios24State {
             _ => 7,       // Gold DCA
         });
 
+        if let Some(source) = scene_sources[0].as_ref() {
+            for (i,name) in source.text.iter().enumerate().take(60) { channel_names[i] = name.clone(); }
+        }
         let ports = crate::protocol::list_serial_ports();
         let default_port = ports.first().cloned().unwrap_or_else(|| "COM8".to_string());
 
@@ -1915,7 +1923,9 @@ impl Axios24State {
             }
             self.regs = prev_regs;
             self.scenes[self.active_scene_idx] = prev_regs;
-            let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
+            if let Err(e) = save_preset_bin(&self.preset_bin_path, &self.scenes) {
+                self.toast(format!("Falha ao salvar cenas: {e}. Alterações apenas na memória; mesa não modificada.")); return;
+            }
             self.sync_full_console_to_hardware();
             self.toast(format!("Desfeito: {}", desc));
         } else {
@@ -1923,9 +1933,9 @@ impl Axios24State {
         }
     }
 
-    fn save_auto_backup(&self) {
-        let backup_path = self.preset_bin_path.with_file_name("preset_backup.bin");
-        let _ = save_preset_bin(&backup_path, &self.scenes);
+    fn save_auto_backup(&self) -> std::io::Result<()> {
+        let backup_path = self.preset_bin_path.with_extension("backup.bin");
+        save_preset_bin(&backup_path, &self.scenes)
     }
 
     pub fn recall_scene(&mut self, idx: usize) {
@@ -1949,7 +1959,9 @@ impl Axios24State {
                 return;
             }
             self.push_undo(format!("Troca para Cena {}", idx + 1));
-            self.save_auto_backup();
+            if let Err(e) = self.save_auto_backup() {
+                self.toast(format!("Operação cancelada: falha ao criar backup: {e}")); return;
+            }
             let prev_regs = self.regs;
             self.active_scene_idx = idx;
             self.regs = self.scenes[idx];
@@ -2000,7 +2012,7 @@ impl Axios24State {
                 &source.regs, source.layout, Some(source));
             write_atomic(&path, &bytes)
         } else {
-            match fs::remove_file(path) {
+            match fs::rename(&path, path.with_extension("scn.bak")) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
                 _ => Ok(()),
             }
@@ -2048,7 +2060,9 @@ impl Axios24State {
     pub fn reset_scene_to_default(&mut self, idx: usize) {
         if idx < 16 {
             self.push_undo(format!("Reset Cena {}", idx + 1));
-            self.save_auto_backup();
+            if let Err(e) = self.save_auto_backup() {
+                self.toast(format!("Operação cancelada: falha ao criar backup: {e}")); return;
+            }
             self.scene_sources[idx] = None;
             if let Err(e) = self.persist_scene_source(idx) {
                 self.toast(format!("Falha ao limpar origem da cena: {e}")); return;
@@ -2057,9 +2071,17 @@ impl Axios24State {
             if self.active_scene_idx == idx {
                 self.regs = DEFAULT_REGS;
             }
-            let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
+            if let Err(e) = save_preset_bin(&self.preset_bin_path, &self.scenes) {
+                self.toast(format!("Falha ao salvar cenas: {e}. Alterações apenas na memória; mesa não modificada.")); return;
+            }
             self.toast(format!("Cena {} restaurada para o padrão de fábrica!", idx + 1));
         }
+    }
+
+    fn begin_live_scene_capture(&mut self) {
+        let image = encode_official_scn(1, "Live", &self.channel_names, &self.regs, self.hw_link.firmware_layout);
+        self.live_scene_image = decode_official_scn(&image);
+        self.live_scene_seen = vec![false; self.hw_link.firmware_layout.num_regs()];
     }
 
     pub fn export_scn_file(&mut self, path: &PathBuf) {
@@ -2103,7 +2125,9 @@ impl Axios24State {
             self.hw_link.disconnect();
             self.demo_running = false;
             self.push_undo(format!("Importar {}", scn.name));
-            self.save_auto_backup();
+            if let Err(e) = self.save_auto_backup() {
+                self.toast(format!("Operação cancelada: falha ao criar backup: {e}")); return;
+            }
             self.scene_sources[idx] = Some(scn.clone());
             self.regs = scn.regs;
             let idx = self.active_scene_idx;
@@ -2119,7 +2143,9 @@ impl Axios24State {
                     self.channel_names[i] = format!("CH{}", i + 1);
                 }
             }
-            let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
+            if let Err(e) = save_preset_bin(&self.preset_bin_path, &self.scenes) {
+                self.toast(format!("Falha ao salvar cenas: {e}. Alterações apenas na memória; mesa não modificada.")); return;
+            }
             self.toast(format!("Cena '{}' importada offline. A mesa não foi alterada. Reconecte e use Enviar Mix para aplicar.", scn.name));
         } else if let Some(regs) = decode_scene_block(&bytes) {
             self.hw_link.disconnect();
@@ -2129,10 +2155,14 @@ impl Axios24State {
             if let Err(e) = self.persist_scene_source(self.active_scene_idx) {
                 self.toast(format!("Importação cancelada: {e}")); return;
             }
-            self.save_auto_backup();
+            if let Err(e) = self.save_auto_backup() {
+                self.toast(format!("Operação cancelada: falha ao criar backup: {e}")); return;
+            }
             self.regs = regs;
             self.scenes[self.active_scene_idx] = regs;
-            let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
+            if let Err(e) = save_preset_bin(&self.preset_bin_path, &self.scenes) {
+                self.toast(format!("Falha ao salvar cenas: {e}. Alterações apenas na memória; mesa não modificada.")); return;
+            }
             self.toast(format!("Cena importada offline (bloco): {}. A mesa não foi alterada.", path.display()));
         } else {
             self.toast("Erro: arquivo .scn inválido ou corrompido!");
@@ -2788,6 +2818,9 @@ impl Axios24State {
                         }
                         if let Some(r) = layout.from_device(reg) {
                             self.regs[r as usize] = val;
+                            if let Some(image) = self.live_scene_image.as_mut() {
+                                image.regs[r as usize] = val;
+                            }
                         }
                     }
                 }
@@ -2830,6 +2863,10 @@ impl Axios24State {
                     got_hw_packet = true;
                     if let Some(layout) = FirmwareLayout::detect(&dev.name, &dev.fw_version) {
                         self.hw_link.firmware_layout = layout;
+                        if self.live_scene_image.as_ref().is_some_and(|image| image.layout != layout) {
+                            self.begin_live_scene_capture();
+                            self.hw_link.read_all_registers();
+                        }
                     }
                     if !self.discovered_devices.iter().any(|d| d.ip == dev.ip) {
                         self.discovered_devices.push(dev);
@@ -2842,9 +2879,7 @@ impl Axios24State {
                     self.automix_enabled = false;
                     self.gain_samples.iter_mut().for_each(|samples| samples.clear());
                     self.rta_last_rx = None;
-                    let image = encode_official_scn(1, "Live", &self.channel_names, &self.regs, self.hw_link.firmware_layout);
-                    self.live_scene_image = decode_official_scn(&image);
-                    self.live_scene_seen = vec![false; self.hw_link.firmware_layout.num_regs()];
+                    self.begin_live_scene_capture();
                     self.channel_meters_db = [-90.0; 60];
                     self.rta_bins_db = [-85.0; 64];
                     self.hw_link.read_all_registers();
