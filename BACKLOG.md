@@ -10,6 +10,8 @@
 
 ## Funcionamento e segurança
 
+- [ ] Resolver B01–B11 do relatório `AUDITORIA-BUGS.md`, priorizando escrita em canal errado e integridade de cenas. Nove casos têm reprodução offline; B10 e B11 foram constatados na leitura do código.
+
 - [ ] Implementar Recall Safe real na mesa com mapeamento validado. Enquanto isso, bloquear recall ao vivo quando SAFE estiver ativo, sem enviar a cena inteira.
 - [ ] Validar mapeamentos e cenas em Axios 24 física; suporte a 24S ainda não confirmado.
 - [ ] Confirmar sincronização completa/ACK antes de anunciar gravação na mesa.
