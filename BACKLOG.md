@@ -28,3 +28,16 @@
 - Atualizador aponta para este repositório, evitando substituir os fixes por uma versão upstream.
 
 Não há validação em hardware nesta rodada. Os binários originais baixados para análise continuam sem alterações.
+
+## Feature — admin e monitor pessoal por músico (solicitação do usuário)
+
+- [ ] Pesquisar e especificar após a rodada de bugs: operador administra acessos; cada músico controla exclusivamente seu AUX mono ou par estéreo autorizado.
+- [ ] Convite por QR code/link com token individual, nome do músico, AUX atribuído e revogação imediata pelo operador.
+- [ ] Autorizar no servidor cada comando e cada assinatura de telemetria. Esconder controles na interface não constitui isolamento de permissões.
+- [ ] Liberar inicialmente apenas níveis dos envios para o AUX atribuído; master do AUX, pan estéreo e limites de volume dependem de autorização do operador.
+- [ ] Bloquear alterações em MAIN L/R, pré-amplificador/phantom, cenas, roteamento, outros AUX e configurações globais.
+- [ ] Considerar um servidor/ponte local Rust com clientes web de celular, mantendo um único ponto de escrita validado para a mesa. Acesso pela LAN deve funcionar sem nuvem.
+- [ ] Definir comportamento ao reconectar, expirar sessão, trocar cenas ou encerrar o servidor; registrar alterações e mostrar dispositivos conectados ao operador.
+- [ ] Testes de autorização cruzada: token do AUX1 não pode ler ou escrever AUX2/MAIN, inclusive enviando requisições manualmente.
+- [ ] Auditar o modo monitor pessoal existente: atualmente é uma tela/trava local; não comprova autenticação ou autorização para múltiplos usuários.
+- [ ] Explicar o limite de alcance: o servidor controla seus próprios clientes; clientes com acesso direto ao protocolo da mesa exigem avaliação da proteção da própria rede/mesa.

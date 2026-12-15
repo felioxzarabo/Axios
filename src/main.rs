@@ -10,6 +10,9 @@ pub mod protocol;
 pub mod ui;
 pub mod updater;
 
+#[cfg(test)]
+mod audit_diagnostics;
+
 use eframe::egui;
 use model::Axios24State;
 use std::sync::Arc;

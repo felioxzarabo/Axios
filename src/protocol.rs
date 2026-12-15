@@ -1193,6 +1193,38 @@ pub fn probe_udp_devices() -> Vec<DiscoveredDevice> {
     found
 }
 
+#[cfg(test)]
+mod audit_scene_diagnostics {
+    use super::*;
+    fn xor(bytes: &[u8]) -> Vec<u8> {
+        bytes.iter().enumerate().map(|(i, b)| b ^ SCN_XOR_KEY[i % SCN_XOR_KEY.len()]).collect()
+    }
+
+    #[test]
+    #[ignore = "diagnostic reproducer of duplicate registers satisfying scene validation"]
+    fn audit_duplicate_register_scene_is_accepted() {
+        let json = format!("{{\"name\":\"Broken\",\"data\":\"{}\"}}", "00000001".repeat(100));
+        assert!(decode_official_scn(&xor(json.as_bytes())).is_some());
+        println!("CONFIRMED: scene containing only 100 copies of register zero is accepted and filled with factory defaults");
+    }
+
+    #[test]
+    #[ignore = "diagnostic reproducer of AX24E routing lost during import/export"]
+    fn audit_custom_routing_is_lost_in_scene_roundtrip() {
+        let names = std::array::from_fn(|i| format!("CH{i}"));
+        let encoded = encode_official_scn(1, "Route", &names, &DEFAULT_REGS, FirmwareLayout::Ax24e2511);
+        let original_json = String::from_utf8(xor(&encoded)).unwrap();
+        assert!(original_json.contains("0B2F0001"));
+        let custom_json = original_json.replacen("0B2F0001", "0B2F000A", 1);
+        let imported = decode_official_scn(&xor(custom_json.as_bytes())).unwrap();
+        let exported = encode_official_scn(1, &imported.name, &names, &imported.regs, FirmwareLayout::Ax24e2511);
+        let result = String::from_utf8(xor(&exported)).unwrap();
+        assert!(result.contains("0B2F0001"));
+        assert!(!result.contains("0B2F000A"));
+        println!("CONFIRMED: custom AX24E routing at 0xB2F changes from 10 back to 1 on import/export");
+    }
+}
+
 /// Lists available serial ports on the system
 pub fn list_serial_ports() -> Vec<String> {
     let mut ports: Vec<String> = serialport::available_ports()
