@@ -1,4 +1,6 @@
-"""Local AUX4 diagnostic. Only CH1 -> AUX4 can be written; loopback HTTP."""
+"""Local AUX4 diagnostic. AUX4 sessions with local administrator and optional LAN listener."""
+import argparse
+import ipaddress
 import json
 import math
 import secrets
@@ -15,6 +17,9 @@ ROOT = Path(__file__).resolve().parent
 LOCK = threading.Lock()
 WRITE_LOCK = threading.Lock()
 TOKEN = secrets.token_urlsafe(32)
+SESSIONS = {}
+LAN_IP = None
+BUSY = threading.BoundedSemaphore(1)
 STATE = {'connected': False, 'aux': 4, 'channels': []}
 UPDATED = 0.0
 
@@ -51,12 +56,12 @@ def request_frame(command, payload):
 def validate_write(body):
     if not isinstance(body, dict) or set(body) != {'channel', 'aux', 'db'}:
         raise ValueError('Requisição inválida')
-    if type(body['channel']) is not int or body['channel'] != 0 or type(body['aux']) is not int or body['aux'] != 4:
-        raise ValueError('Somente CH1 → AUX4 está liberado')
+    if type(body['channel']) is not int or not 0 <= body['channel'] < 26 or type(body['aux']) is not int or body['aux'] != 4:
+        raise ValueError('Somente os 26 envios de entrada para AUX4 estão liberados')
     db = body['db']
     if type(db) not in (int, float) or not math.isfinite(db) or not -120 <= db <= 0:
         raise ValueError('Volume fora do intervalo permitido')
-    return db
+    return body['channel'], db
 
 def query(sock, packet, register=None, identify=False):
     sock.sendto(packet, TARGET)
@@ -79,18 +84,22 @@ def query(sock, packet, register=None, identify=False):
                 return values[register]
     raise TimeoutError('Mesa não confirmou a operação; confira o valor atual')
 
-def write_ch1(db):
-    # The register and destination are constants, never supplied by the browser.
+def write_send(channel, db, authorize=lambda: None):
+    # The AUX is fixed on the server; no raw register is accepted.
+    if type(channel) is not int or not 0 <= channel < 26:
+        raise ValueError("Canal inválido")
+    reg = REGS[channel]
     with WRITE_LOCK, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        authorize()
         sock.bind(('0.0.0.0', 0))
         sock.settimeout(.12)
         query(sock, request_frame(0, b'\x00'), identify=True)
-        read = request_frame(6, struct.pack('>H', 0x50))
-        original = query(sock, read, register=0x50)
+        read = request_frame(6, struct.pack('>H', reg))
+        original = query(sock, read, register=reg)
         magnitude = 0 if db <= -119.5 else int(math.floor(db * 10 + .5)) + 1200
         target = (original & 0xc000) | magnitude
-        sock.sendto(request_frame(3, struct.pack('>HH', 0x50, target)), TARGET)
-        actual = query(sock, read, register=0x50)
+        sock.sendto(request_frame(3, struct.pack('>HH', reg, target)), TARGET)
+        actual = query(sock, read, register=reg)
         if actual != target:
             raise TimeoutError('Valor retornado difere do solicitado; confira a mesa')
         return -120 if actual & 0x3fff == 0 else ((actual & 0x3fff) - 1200) / 10
@@ -102,103 +111,234 @@ def poll():
         sock.settimeout(.15)
         while True:
             start = time.monotonic()
-            values = {}
-            try:
-                sock.sendto(read_frame(), TARGET)
-            except OSError:
-                time.sleep(1)
-                continue
-            while time.monotonic() - start < .7:
+            with WRITE_LOCK:
+                values = {}
                 try:
-                    data, peer = sock.recvfrom(4096)
+                    sock.sendto(read_frame(), TARGET)
                 except OSError:
+                    time.sleep(1)
                     continue
-                if peer == TARGET:
-                    values.update(parse(data))
+                while time.monotonic() - start < .7:
+                    try:
+                        data, peer = sock.recvfrom(4096)
+                    except OSError:
+                        continue
+                    if peer == TARGET:
+                        values.update(parse(data))
+                    if len(values) == len(REGS):
+                        break
                 if len(values) == len(REGS):
-                    break
-            if len(values) == len(REGS):
-                channels = []
-                for index, reg in enumerate(REGS):
-                    magnitude = values[reg] & 0x3fff
-                    db = -120 if magnitude == 0 else max(-120, min(10, (magnitude - 1200) / 10))
-                    channels.append({'id': index, 'db': db})
-                with LOCK:
-                    STATE = {'connected': True, 'aux': 4, 'channels': channels}
-                    UPDATED = time.monotonic()
+                    channels = []
+                    for index, reg in enumerate(REGS):
+                        magnitude = values[reg] & 0x3fff
+                        db = -120 if magnitude == 0 else max(-120, min(10, (magnitude - 1200) / 10))
+                        channels.append({'id': index, 'db': db})
+                    with LOCK:
+                        STATE = {'connected': True, 'aux': 4, 'channels': channels}
+                        UPDATED = time.monotonic()
             time.sleep(max(0, 1 - (time.monotonic() - start)))
+
+
+def new_session(body):
+    if not isinstance(body, dict) or set(body) != {'name', 'aux', 'ownChannel'}:
+        raise ValueError('Cadastro inválido')
+    if not isinstance(body['name'], str) or not 1 <= len(body['name'].strip()) <= 60:
+        raise ValueError('Informe um nome de até 60 caracteres')
+    if type(body['aux']) is not int or body['aux'] != 4:
+        raise ValueError('Nesta rodada, somente AUX4 foi validado')
+    if type(body['ownChannel']) is not int or not 0 <= body['ownChannel'] < 26:
+        raise ValueError('Canal próprio inválido')
+    with LOCK:
+        now = time.monotonic()
+        for key in list(SESSIONS):
+            if SESSIONS[key]['expires'] <= now or SESSIONS[key]['revoked']:
+                del SESSIONS[key]
+        if len(SESSIONS) >= 64:
+            raise ValueError('Limite de acessos atingido')
+        sid = secrets.token_hex(12)
+        SESSIONS[sid] = {'id': sid, 'name': body['name'].strip(), 'aux': 4,
+                         'ownChannel': body['ownChannel'], 'token': secrets.token_urlsafe(32),
+                         'expires': now + 8 * 3600, 'revoked': False}
+        return dict(SESSIONS[sid])
+
+def session_for(token):
+    with LOCK:
+        for session in SESSIONS.values():
+            if secrets.compare_digest(token, session['token']) and not session['revoked'] and session['expires'] > time.monotonic():
+                return dict(session)
+    raise PermissionError('Acesso inválido, expirado ou revogado')
+
+def revoke_session(sid):
+    # After this returns, no command from this session can still be queued.
+    with WRITE_LOCK, LOCK:
+        if sid not in SESSIONS:
+            raise ValueError('Acesso não encontrado')
+        SESSIONS[sid]['revoked'] = True
+
+def fresh_state():
+    with LOCK:
+        state = dict(STATE)
+        state['channels'] = [dict(c) for c in STATE['channels']]
+        state['connected'] = UPDATED > 0 and time.monotonic() - UPDATED < 3
+        return state
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
     def log_message(self, format, *args):
-        if self.path != '/api/state':
-            super().log_message(format, *args)
+        # No bearer tokens, invite links or request bodies in access logs.
+        if self.path.split('?', 1)[0] not in ('/api/state', '/api/admin'):
+            print(self.command, self.path.split('?', 1)[0], flush=True)
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+        super().end_headers()
+
+    def valid_host(self):
+        allowed = {'127.0.0.1:8768', 'localhost:8768'}
+        if LAN_IP:
+            allowed.add(LAN_IP + ':8768')
+        return self.headers.get('Host') in allowed
+
+    def local_admin(self):
+        return self.client_address[0] == '127.0.0.1' and self.headers.get('Host') in ('127.0.0.1:8768', 'localhost:8768')
+
+    def identity(self):
+        bearer = self.headers.get('Authorization', '')
+        if bearer.startswith('Bearer '):
+            return session_for(bearer[7:])
+        if self.local_admin():
+            return {'id': 'operator', 'name': 'Operador', 'aux': 4, 'ownChannel': 0}
+        raise PermissionError('Abra o link individual fornecido pelo operador')
+
+    def json_response(self, status, body):
+        payload = json.dumps(body, ensure_ascii=True).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_HEAD(self):
+        self.send_error(405)
 
     def do_GET(self):
-        if self.headers.get('Host') not in ('127.0.0.1:8768', 'localhost:8768'):
+        if not self.valid_host():
             self.send_error(403)
             return
         path = self.path.split('?', 1)[0]
-        if path == '/api/state':
-            with LOCK:
-                state = dict(STATE)
-                state['connected'] = UPDATED > 0 and time.monotonic() - UPDATED < 3
-                state['writeToken'] = TOKEN
-                state['writableChannels'] = [0]
-            payload = json.dumps(state).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-        elif path in ('/', '/index.html', '/monitor.js', '/monitor.css'):
-            super().do_GET()
-        else:
-            self.send_error(404)
+        try:
+            if path == '/api/state':
+                identity = self.identity()
+                state = fresh_state()
+                state.update({'writableChannels': list(range(26)), 'ownChannel': identity['ownChannel'],
+                              'musician': identity['name'], 'isOperator': identity['id'] == 'operator'})
+                if identity['id'] == 'operator':
+                    state['writeToken'] = TOKEN
+                self.json_response(200, state)
+            elif path == '/api/admin':
+                if not self.local_admin():
+                    raise PermissionError('Administrador disponível somente neste computador')
+                with LOCK:
+                    sessions = [{k: v for k, v in session.items() if k not in ('token', 'expires')}
+                                for session in SESSIONS.values() if session['expires'] > time.monotonic()]
+                self.json_response(200, {'token': TOKEN, 'sessions': sessions, 'lanAddress': LAN_IP,
+                                         'connected': fresh_state()['connected']})
+            elif path in ('/admin.html', '/admin.js') and not self.local_admin():
+                raise PermissionError('Administrador local')
+            elif path in ('/', '/index.html', '/monitor.js', '/monitor.css', '/admin.html', '/admin.js'):
+                super().do_GET()
+            else:
+                self.send_error(404)
+        except PermissionError as error:
+            self.json_response(403, {'error': str(error)})
 
     def do_POST(self):
         host = self.headers.get('Host')
-        origin = self.headers.get('Origin')
-        if host not in ('127.0.0.1:8768', 'localhost:8768') or origin != 'http://' + host or not secrets.compare_digest(self.headers.get('X-Axios-Token', ''), TOKEN):
-            self.send_error(403)
-            return
-        if self.path != '/api/send':
-            self.send_error(404)
+        if not self.valid_host() or self.headers.get('Origin') != 'http://' + host:
+            self.json_response(403, {'error': 'Origem inválida'})
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 256 or self.headers.get('Content-Type') != 'application/json':
+            if not 0 < length <= 1024 or self.headers.get('Content-Type') != 'application/json':
                 raise ValueError('Corpo inválido')
             body = json.loads(self.rfile.read(length))
-            db = validate_write(body)
-        except (ValueError, TypeError):
-            self.send_error(400)
-            return
-        with LOCK:
-            fresh = UPDATED > 0 and time.monotonic() - UPDATED < 3
-        if not fresh:
-            self.send_error(503, 'Mesa sem resposta recente')
-            return
-        try:
-            actual = write_ch1(db)
-            with LOCK:
-                for channel in STATE['channels']:
-                    if channel['id'] == 0:
-                        channel['db'] = actual
-            payload = json.dumps({'confirmed': True, 'channel': 0, 'aux': 4, 'db': actual}).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+            path = self.path
+            if path in ('/api/admin/create', '/api/admin/revoke'):
+                if not self.local_admin() or not secrets.compare_digest(self.headers.get('X-Axios-Token', ''), TOKEN):
+                    raise PermissionError('Administrador local necessário')
+                if path.endswith('/create'):
+                    session = new_session(body)
+                    address = LAN_IP or '127.0.0.1'
+                    self.json_response(201, {'id': session['id'], 'link': 'http://' + address + ':8768/?live=1#session=' + session['token']})
+                else:
+                    if not isinstance(body, dict) or set(body) != {'id'} or not isinstance(body['id'], str):
+                        raise ValueError('Revogação inválida')
+                    revoke_session(body['id'])
+                    self.json_response(200, {'revoked': True})
+                return
+            if path != '/api/send':
+                self.send_error(404)
+                return
+            identity = self.identity()
+            if identity['id'] == 'operator' and not secrets.compare_digest(self.headers.get('X-Axios-Token', ''), TOKEN):
+                raise PermissionError('Token inválido')
+            channel, db = validate_write(body)
+            if identity['aux'] != body['aux']:
+                raise PermissionError('AUX não autorizado')
+            def authorize():
+                if identity['id'] != 'operator':
+                    current = self.identity()
+                    if current['aux'] != 4:
+                        raise PermissionError('AUX não autorizado')
+                if not fresh_state()['connected']:
+                    raise TimeoutError('Mesa sem resposta recente')
+            if not BUSY.acquire(blocking=False):
+                self.json_response(409, {'error': 'Outra alteração está sendo confirmada; tente novamente'})
+                return
+            try:
+                actual = write_send(channel, db, authorize)
+                with LOCK:
+                    for source in STATE['channels']:
+                        if source['id'] == channel:
+                            source['db'] = actual
+                self.json_response(200, {'confirmed': True, 'channel': channel, 'aux': 4, 'db': actual})
+            finally:
+                BUSY.release()
+        except PermissionError as error:
+            self.json_response(403, {'error': str(error)})
+        except (ValueError, TypeError) as error:
+            self.json_response(400, {'error': str(error)})
         except (OSError, TimeoutError):
-            self.send_error(503, 'Sem confirmacao da mesa; confira o valor atual')
+            self.json_response(503, {'error': 'Sem confirmação da mesa; confira o valor atual antes de tentar novamente'})
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--lan', help='IPv4 local para atender os celulares, além do administrador localhost')
+    args = parser.parse_args()
+    if args.lan:
+        address = ipaddress.ip_address(args.lan)
+        if address.version != 4 or not address.is_private or address.is_loopback or address.is_unspecified:
+            parser.error('Use o IPv4 privado deste computador')
+        LAN_IP = str(address)
+    # Bind all requested sockets before starting any background task.
+    servers = [ThreadingHTTPServer(('127.0.0.1', 8768), Handler)]
+    if LAN_IP:
+        servers.append(ThreadingHTTPServer((LAN_IP, 8768), Handler))
     threading.Thread(target=poll, daemon=True).start()
-    print('AUX4 / CH1 test: http://127.0.0.1:8768/?live=1', flush=True)
-    ThreadingHTTPServer(('127.0.0.1', 8768), Handler).serve_forever()
+    for server in servers[1:]:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    print('Admin: http://127.0.0.1:8768/admin.html', flush=True)
+    print('Monitor: http://127.0.0.1:8768/?live=1', flush=True)
+    try:
+        servers[0].serve_forever()
+    except KeyboardInterrupt:
+        pass

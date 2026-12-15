@@ -48,3 +48,7 @@
 .bank-info{height:auto;min-height:40px;padding:6px 0}
 @media(max-width:700px){.bank-info{min-height:46px}}
 @media(max-height:540px) and (min-width:701px){.bank-info{min-height:40px}}
+
+#write-status{font-size:13px;line-height:1.5;color:#a9c4d8;margin:0 0 20px}
+.admin-app{max-width:1180px}.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px}.admin-panel{background:#101b2b;border:1px solid #293e55;border-radius:12px;padding:24px;min-width:0}.admin-panel h2{font-size:20px;margin:0 0 22px}.admin-panel label{display:flex;flex-direction:column;gap:9px;margin:20px 0 10px;color:#a8bdd3;font-size:13px}.admin-panel input,.admin-panel select{display:block;min-height:46px;width:100%;border:1px solid #344c64;background:#091420;color:#e2edf8;border-radius:7px;padding:10px 12px;font:inherit}.admin-panel .subtitle{line-height:1.6}.session-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid #293e55}.revoke{border:1px solid #7f4857;background:#32212b;color:#edb3c2;border-radius:7px;padding:10px 14px;min-height:44px}.admin-panel .operator{display:block;margin-top:20px}#invite-result{margin-top:28px}#invite-link{font-size:12px}#admin-status{color:#a5dcd8;line-height:1.5}
+@media(max-width:700px){.admin-app{padding-bottom:24px}.admin-grid{grid-template-columns:1fr}.admin-panel{padding:18px}.admin-app .brand b{display:inline}.admin-app .operator{font-size:12px}.admin-app .intro{padding-bottom:26px}}
