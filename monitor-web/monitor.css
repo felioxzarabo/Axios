@@ -43,3 +43,8 @@
   .fine{display:grid;grid-template-columns:minmax(24px,1fr) auto minmax(24px,1fr);gap:3px}
   .fine button{width:100%}
 }
+
+/* Equal clearance above and below bank navigation. */
+.bank-info{height:auto;min-height:40px;padding:6px 0}
+@media(max-width:700px){.bank-info{min-height:46px}}
+@media(max-height:540px) and (min-width:701px){.bank-info{min-height:40px}}
