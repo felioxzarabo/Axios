@@ -1,4 +1,5 @@
 pub mod widgets;
+pub mod personal_monitor;
 
 use crate::dsp::{FilterFamily, FilterSlope, PeqBandMode, GEQ_LABELS};
 use crate::model::{
@@ -4968,90 +4969,7 @@ fn render_lock_screen(ctx: &egui::Context, state: &mut Axios24State) {
         });
 }
 
-fn render_personal_monitor_screen(ctx: &egui::Context, state: &mut Axios24State) {
-    let aux = state.more_me_aux.min(7);
-    egui::CentralPanel::default()
-        .frame(Frame::NONE.fill(Color32::from_rgb(10, 15, 24)))
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(
-                    RichText::new(format!(
-                        "\u{f025} MODO MONITOR PESSOAL (TRAVADO) — AUX {}",
-                        aux + 1
-                    ))
-                    .size(18.0)
-                    .strong()
-                    .color(Color32::from_rgb(26, 218, 176)),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("\u{f09c} Sair do Modo Fone").clicked() {
-                        if state.lock_password_input == state.stored_password
-                        {
-                            state.personal_monitor_locked = false;
-                            state.lock_password_input.clear();
-                        } else {
-                            state.toast("Digite a senha da console (padrão 1234) para sair!");
-                        }
-                    }
-                    ui.add_sized(
-                        [130.0, 24.0],
-                        egui::TextEdit::singleline(&mut state.lock_password_input)
-                            .password(true)
-                            .hint_text("Senha (1234)"),
-                    );
-                });
-            });
-            ui.label(
-                RichText::new("Modo seguro para músicos/operador de monitor: apenas os volumes enviados para este AUX podem ser ajustados.")
-                    .size(12.0)
-                    .color(Color32::from_rgb(150, 170, 195)),
-            );
-            ui.separator();
-
-            ScrollArea::vertical().id_salt("personal_mon_scroll").show(ui, |ui| {
-                ui.columns(2, |cols| {
-                    for ch in 0..25 {
-                        let c = &mut cols[if ch < 13 { 0 } else { 1 }];
-                        let sel = SelectedChannel::Input(ch);
-                        let mut db = state.input_aux_send_db(ch, aux);
-                        let lbl = format_fader_db(db);
-                        c.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(format!("{:<14}", state.channel_name(sel)))
-                                    .monospace()
-                                    .strong(),
-                            );
-                            if ui
-                                .add(egui::Slider::new(&mut db, -120.0..=10.0).text(lbl))
-                                .changed()
-                            {
-                                state.set_input_aux_send_db(ch, aux, db);
-                            }
-                        });
-                    }
-                    for fx in 0..2 {
-                        let c = &mut cols[1];
-                        let mut db = state.fx_aux_send_db(fx, aux);
-                        let lbl = format_fader_db(db);
-                        c.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(format!("{:<14}", format!("FX {}", fx + 1)))
-                                    .monospace()
-                                    .strong()
-                                    .color(Color32::from_rgb(233, 30, 99)),
-                            );
-                            if ui
-                                .add(egui::Slider::new(&mut db, -120.0..=0.0).text(lbl))
-                                .changed()
-                            {
-                                state.set_fx_aux_send_db(fx, aux, db);
-                            }
-                        });
-                    }
-                });
-            });
-        });
-}
+fn render_personal_monitor_screen(ctx: &egui::Context, state: &mut Axios24State) { personal_monitor::render(ctx, state); }
 
 fn render_update_modal(ctx: &egui::Context, state: &mut Axios24State) {
     let Some(info) = state.update_info.clone() else {

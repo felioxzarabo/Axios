@@ -2,7 +2,7 @@ name: Rust safety checks
 on:
   workflow_dispatch:
   push:
-    branches: [fix/rust-safety, fix/channel-scene-integrity]
+    branches: [fix/rust-safety, fix/channel-scene-integrity, feature/personal-monitor-ui]
 jobs:
   test:
     strategy:
