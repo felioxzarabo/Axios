@@ -28,3 +28,18 @@
   .own-area .channel{padding-left:10px;padding-right:10px}
   .pause{min-width:90px;padding-left:8px;padding-right:8px}
 }
+
+/* Desktop readability follows the mobile adjustments. */
+@media(min-width:701px){
+  .tabs button{font-size:13px}
+  .search{gap:9px}
+  .search input{padding:0;margin:0;line-height:normal;align-self:center}
+  .badge{font-size:13px;line-height:18px;letter-spacing:.3px}
+  .source-kind{font-size:13px;line-height:18px;color:#94a8bf}
+  .channel-top{flex-wrap:wrap;align-content:flex-start;min-height:36px;justify-content:flex-start;column-gap:6px}
+  .level-readout span{font-size:13px}
+  .fine button{display:grid;place-items:center;padding:0;line-height:1;flex-shrink:0}
+  .fine span{font-size:13px;line-height:18px;color:#94a8bf}
+  .fine{display:grid;grid-template-columns:minmax(24px,1fr) auto minmax(24px,1fr);gap:3px}
+  .fine button{width:100%}
+}
