@@ -54,3 +54,5 @@
 @media(max-width:700px){.admin-app{padding-bottom:24px}.admin-grid{grid-template-columns:1fr}.admin-panel{padding:18px}.admin-app .brand b{display:inline}.admin-app .operator{font-size:12px}.admin-app .intro{padding-bottom:26px}}
 
 #invite-result > .subtitle{margin-bottom:2px}
+
+.admin-app .header > .operator{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;line-height:1.2}
