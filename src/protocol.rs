@@ -5,7 +5,7 @@ use std::net::{SocketAddr, TcpStream, UdpSocket};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const SCENE_BLOCK_SIZE: usize = 0x3000;
 pub const PRESET_BIN_SIZE: usize = SCENE_BLOCK_SIZE * 16; // 0x30000 = 196,608 bytes
@@ -110,7 +110,7 @@ impl FirmwareLayout {
     /// Best-effort detection from the KV discovery reply (`DEVNAME=` / `FW_VER=`)
     pub fn detect(dev_name: &str, fw_version: &str) -> Option<FirmwareLayout> {
         let s = format!("{} {}", dev_name, fw_version).to_ascii_uppercase();
-        if s.contains("AX24E") || s.contains("AXIOS24E") || s.contains("25.11") {
+        if (s.contains("AX24E") || s.contains("AXIOS24E")) && s.contains("25.11.01.001") {
             Some(FirmwareLayout::Ax24e2511)
         } else if s.contains("1.0.25.0328") {
             Some(FirmwareLayout::Legacy)
@@ -493,6 +493,7 @@ pub enum NetEvent {
     RtaLevels(Vec<u8>),
     DeviceDiscovered(DiscoveredDevice),
     Connected(String),
+    TransportOpened(String),
     Error(String),
 }
 
@@ -501,6 +502,8 @@ pub struct HardwareLink {
     pub firmware_layout: FirmwareLayout,
     tx_out: Option<Sender<Vec<u8>>>,
     rx_in: Option<Receiver<NetEvent>>,
+    last_reply: Option<Instant>,
+    firmware_confirmed: bool,
 }
 
 impl Default for HardwareLink {
@@ -510,11 +513,23 @@ impl Default for HardwareLink {
             firmware_layout: FirmwareLayout::Ax24e2511,
             tx_out: None,
             rx_in: None,
+            last_reply: None,
+            firmware_confirmed: false,
         }
     }
 }
 
 impl HardwareLink {
+    #[cfg(test)]
+    pub fn test_channels() -> (Self, Receiver<Vec<u8>>, Sender<NetEvent>) {
+        let (tx_out, rx_out) = mpsc::channel();
+        let (tx_in, rx_in) = mpsc::channel();
+        (Self {
+            mode: ConnectionMode::Udp { ip: "127.0.0.1".into(), port: 8086 },
+            tx_out: Some(tx_out), rx_in: Some(rx_in), ..Self::default()
+        }, rx_out, tx_in)
+    }
+
     pub fn connect(&mut self, mode: ConnectionMode) {
         self.disconnect();
         self.mode = mode.clone();
@@ -544,9 +559,10 @@ impl HardwareLink {
                             let rta_poll = build_frame(0x46, &[0x00, 0x1F]);
                             // Immediately send official discovery + heartbeat + VU poll so mixer & firewall register this UDP session
                             let _ = s.send_to(&discover_pkt, &target);
+                            let _ = s.send_to(&build_kv_frame("DEVNAME=\nFW_VER=\n", false), &target);
                             let _ = s.send_to(&keepalive, &target);
                             let _ = s.send_to(&vu_poll, &target);
-                            let _ = tx_in.send(NetEvent::Connected(format!(
+                            let _ = tx_in.send(NetEvent::TransportOpened(format!(
                                 "UDP {} (Keep-Alive Ativo)",
                                 target
                             )));
@@ -572,11 +588,12 @@ impl HardwareLink {
                                 let mut got_any = false;
                                 for _ in 0..32 {
                                     match s.recv_from(&mut buf) {
-                                        Ok((n, src)) => {
+                                        Ok((n, src)) if src.to_string() == target => {
                                             handle_incoming_bytes(&buf[..n], Some(src), &tx_in);
                                             got_any = true;
                                             let _ = s.set_read_timeout(Some(Duration::from_millis(1)));
                                         }
+                                        Ok(_) => continue,
                                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
                                         Err(_) => break,
                                     }
@@ -593,6 +610,7 @@ impl HardwareLink {
                                 // Send UDP heartbeat every ~2.5s to keep Wi-Fi/Router NAT alive
                                 if ticks % 160 == 0 {
                                     let _ = s.send_to(&keepalive, &target);
+                                let _ = s.send_to(&build_kv_frame("DEVNAME=\nFW_VER=\n", false), &target);
                                 }
                             }
                         }
@@ -627,7 +645,7 @@ impl HardwareLink {
                                 let _ = stream.set_nodelay(true);
                                 let _ = stream.write_all(&keepalive);
                                 let _ = stream.write_all(&vu_poll);
-                                let _ = tx_in.send(NetEvent::Connected(format!(
+                                let _ = tx_in.send(NetEvent::TransportOpened(format!(
                                     "TCP {} (Auto-Reconnect Ativo)",
                                     target
                                 )));
@@ -685,7 +703,7 @@ impl HardwareLink {
                                                 let frame: Vec<u8> = acc[..total].to_vec();
                                                 if parse_frame(&frame).is_some() {
                                                     acc.drain(0..total);
-                                                    handle_incoming_bytes(&frame, None, &tx_in);
+                                                    handle_incoming_bytes(&frame, Some(sock_addr), &tx_in);
                                                 } else {
                                                     acc.remove(0);
                                                 }
@@ -743,10 +761,12 @@ impl HardwareLink {
                         .open()
                     {
                         Ok(mut port) => {
+                            let identify = build_kv_frame("DEVNAME=\nFW_VER=\n", false);
+                            let _ = port.write_all(&identify);
                             let vu_poll = build_param_read_frame(&VU_METER_REGS);
                             let rta_poll = build_frame(0x46, &[0x00, 0x1F]);
                             let _ = port.write_all(&vu_poll);
-                            let _ = tx_in.send(NetEvent::Connected(format!(
+                            let _ = tx_in.send(NetEvent::TransportOpened(format!(
                                 "Serial {} @ {}",
                                 port_name, baud
                             )));
@@ -811,6 +831,9 @@ impl HardwareLink {
                                 if sent_this_tick == 0 && ticks % 15 == 0 {
                                     let _ = port.write_all(&rta_poll);
                                 }
+                                if ticks % 125 == 0 {
+                                    let _ = port.write_all(&identify);
+                                }
                             }
                         }
                         Err(e) => {
@@ -829,9 +852,23 @@ impl HardwareLink {
         }
         self.rx_in = None;
         self.mode = ConnectionMode::Demo;
+        self.last_reply = None;
+        self.firmware_confirmed = false;
+    }
+
+    /// Writes require a recent reply and an explicitly recognized firmware layout.
+    pub fn can_write(&self) -> bool {
+        !matches!(self.mode, ConnectionMode::Demo)
+            && self.firmware_confirmed
+            && self.last_reply.is_some_and(|t| t.elapsed() < Duration::from_millis(4500))
     }
 
     pub fn send_frame(&self, frame: Vec<u8>) {
+        let Some((cmd, _)) = parse_frame(&frame) else { return; };
+        let read_only = matches!(cmd, 0x00 | 0x04 | 0x06 | 0x2E | 0x39 | 0x46);
+        if !read_only && !self.can_write() {
+            return;
+        }
         if let Some(tx) = &self.tx_out {
             let _ = tx.send(frame);
         }
@@ -889,10 +926,30 @@ impl HardwareLink {
         }
     }
 
-    pub fn poll_events(&self) -> Vec<NetEvent> {
+    pub fn poll_events(&mut self) -> Vec<NetEvent> {
         let mut events = Vec::new();
         if let Some(rx) = &self.rx_in {
             while let Ok(ev) = rx.try_recv() {
+                match &ev {
+                    NetEvent::TransportOpened(_) | NetEvent::Error(_) => {
+                        self.last_reply = None;
+                        self.firmware_confirmed = false;
+                    }
+                    NetEvent::Connected(_) => {}
+                    _ => {
+                        if let NetEvent::DeviceDiscovered(dev) = &ev {
+                            self.firmware_confirmed = false;
+                            if let Some(layout) = FirmwareLayout::detect(&dev.name, &dev.fw_version) {
+                                self.firmware_layout = layout;
+                                self.firmware_confirmed = true;
+                            }
+                        }
+                        if self.last_reply.is_none() {
+                            events.push(NetEvent::Connected(self.mode.label()));
+                        }
+                        self.last_reply = Some(Instant::now());
+                    }
+                }
                 events.push(ev);
             }
         }
@@ -985,10 +1042,10 @@ fn handle_incoming_bytes(data: &[u8], src: Option<SocketAddr>, tx: &Sender<NetEv
             }
             // Discovery / KV info response (opcode 0x00 binary or 0x39 KV text)
             0x39 | 0x00 => {
-                if let (Some(addr), Some((name, fw))) = (src, parse_discovery_reply(cmd, payload)) {
+                if let Some((name, fw)) = parse_discovery_reply(cmd, payload) {
                     let _ = tx.send(NetEvent::DeviceDiscovered(DiscoveredDevice {
                         name,
-                        ip: addr.ip().to_string(),
+                        ip: src.map(|addr| addr.ip().to_string()).unwrap_or_default(),
                         fw_version: fw,
                     }));
                 }

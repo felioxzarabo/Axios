@@ -4,7 +4,7 @@ use std::process::Command;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-pub const GITHUB_REPO: &str = "leandrop2103/axios24-rust";
+pub const GITHUB_REPO: &str = "felioxzarabo/Axios";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone)]

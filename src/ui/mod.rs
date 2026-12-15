@@ -1070,7 +1070,7 @@ fn render_mixer_workspace(ui: &mut Ui, state: &mut Axios24State) {
                             Color32::from_rgb(230, 126, 34),
                             Vec2::new(52.0, 20.0),
                         )
-                        .on_hover_text("Recall Safe: Protege este canal para não mudar ao carregar outra cena")
+                        .on_hover_text("Recall Safe offline: mantém o canal ao trocar cenas no app. Com a mesa conectada, bloqueia a troca de cena.")
                         .clicked()
                         {
                             state.recall_safe_channels[flat_id_safe] = !is_safe;
@@ -4931,7 +4931,6 @@ fn render_lock_screen(ctx: &egui::Context, state: &mut Axios24State) {
                     || ui.input(|i| i.key_pressed(egui::Key::Enter))
                 {
                     if state.lock_password_input == state.stored_password
-                        || state.lock_password_input == "1234"
                     {
                         state.console_locked = false;
                         state.lock_password_input.clear();
@@ -4961,7 +4960,6 @@ fn render_personal_monitor_screen(ctx: &egui::Context, state: &mut Axios24State)
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("\u{f09c} Sair do Modo Fone").clicked() {
                         if state.lock_password_input == state.stored_password
-                            || state.lock_password_input == "1234"
                         {
                             state.personal_monitor_locked = false;
                             state.lock_password_input.clear();

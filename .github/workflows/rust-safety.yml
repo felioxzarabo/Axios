@@ -1,0 +1,22 @@
+name: Rust safety checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/rust-safety]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev libgtk-3-dev libasound2-dev libxkbcommon-dev libgl1-mesa-dev
+      - run: cargo test --locked --bin axios24 -- --test-threads=1
+      - run: cargo build --locked --release --bin axios24

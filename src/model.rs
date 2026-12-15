@@ -544,7 +544,14 @@ pub struct Axios24State {
 
 impl Axios24State {
     pub fn new() -> Self {
+        #[cfg(not(test))]
         let preset_bin_path = PathBuf::from("preset.bin");
+        #[cfg(test)]
+        let preset_bin_path = {
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            std::env::temp_dir().join(format!("axios-test-{}-{}.bin", std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+        };
         let scenes = load_or_create_preset_bin(&preset_bin_path);
         let mut regs = scenes.first().copied().unwrap_or(DEFAULT_REGS);
         // Enable MAIN L & R stereo link by default if not explicitly set
@@ -684,9 +691,12 @@ impl Axios24State {
             update_check_rx: None,
             update_apply_rx: None,
         };
-        state.load_user_prefs();
-        state.refresh_discovery();
-        state.check_for_updates();
+        #[cfg(not(test))]
+        {
+            state.load_user_prefs();
+            state.refresh_discovery();
+            state.check_for_updates();
+        }
         state
     }
 
@@ -704,6 +714,12 @@ impl Axios24State {
 
     pub fn set_reg(&mut self, reg: usize, val: u16) {
         if reg < NUM_REGS && self.regs[reg] != val {
+            if !matches!(self.hw_link.mode, crate::protocol::ConnectionMode::Demo)
+                && !self.hw_link.can_write()
+            {
+                self.toast("Controle bloqueado: aguarde resposta da mesa e firmware reconhecido.");
+                return;
+            }
             self.regs[reg] = val;
             self.hw_link.send_param(reg as u16, val);
         }
@@ -1901,6 +1917,22 @@ impl Axios24State {
 
     pub fn recall_scene(&mut self, idx: usize) {
         if idx < 16 {
+            // A hardware scene recall replaces the entire mixer state. Local-only
+            // restoration cannot implement Recall Safe on the physical console.
+            if !matches!(self.hw_link.mode, crate::protocol::ConnectionMode::Demo) {
+                if self.recall_safe_channels.iter().any(|&safe| safe) {
+                    self.toast("Troca de cena bloqueada: Recall Safe ainda é apenas offline. Nenhum comando enviado.");
+                    return;
+                }
+                if !self.hw_link.can_write() {
+                    self.toast("Troca de cena bloqueada: aguarde resposta da mesa e firmware reconhecido.");
+                    return;
+                }
+                self.hw_link.send_frame(build_scene_op_frame((idx + 1) as u8, false));
+                self.hw_link.read_all_registers();
+                self.toast("Solicitação de troca de cena enviada; lendo o estado da mesa.");
+                return;
+            }
             self.push_undo(format!("Troca para Cena {}", idx + 1));
             self.save_auto_backup();
             let prev_regs = self.regs;
@@ -1916,7 +1948,7 @@ impl Axios24State {
                         1 => 0..0x3E,
                         2 => 0xAB..0xD8,
                         3 => 0..0x6D,
-                        _ => 0..9,
+                        _ => 0xD9..0xE2,
                     };
                     for p in param_range {
                         let r = map_reg(grp, ch, p);
@@ -1927,8 +1959,6 @@ impl Axios24State {
                 }
             }
 
-            self.hw_link.send_frame(build_scene_op_frame((idx + 1) as u8, false));
-            self.hw_link.read_all_registers();
             let safe_cnt = self.recall_safe_channels.iter().filter(|&&s| s).count();
             if safe_cnt > 0 {
                 self.toast(format!(
@@ -1945,15 +1975,27 @@ impl Axios24State {
 
     pub fn save_scene(&mut self, idx: usize) {
         if idx < 16 {
+            let online = !matches!(self.hw_link.mode, crate::protocol::ConnectionMode::Demo);
+            if online && !self.hw_link.can_write() {
+                self.toast("Gravação bloqueada: conexão sem resposta recente ou firmware não reconhecido.");
+                return;
+            }
             self.active_scene_idx = idx;
             self.scenes[idx] = self.regs;
-            let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
+            if let Err(error) = save_preset_bin(&self.preset_bin_path, &self.scenes) {
+                self.toast(format!("Falha ao salvar preset.bin: {}. Nada foi enviado à mesa.", error));
+                return;
+            }
             let slot = (idx + 1) as u8;
             let mut p10 = vec![slot];
             p10.extend_from_slice(self.scene_names[idx].as_bytes());
             self.hw_link.send_frame(crate::protocol::build_frame(0x10, &p10));
             self.hw_link.send_frame(build_scene_op_frame(slot, true));
-            self.toast(format!("Cena {} ({}) salva na mesa e em preset.bin!", idx + 1, self.scene_names[idx]));
+            self.toast(if online {
+                format!("Cena {} salva localmente; gravação solicitada à mesa (sem confirmação).", idx + 1)
+            } else {
+                format!("Cena {} salva apenas no preset.bin local.", idx + 1)
+            });
         }
     }
 
@@ -1993,6 +2035,9 @@ impl Axios24State {
         };
 
         if let Some(scn) = decode_official_scn(&bytes) {
+            // Import is an offline editing operation, never a live console write.
+            self.hw_link.disconnect();
+            self.demo_running = false;
             self.push_undo(format!("Importar {}", scn.name));
             self.save_auto_backup();
             self.regs = scn.regs;
@@ -2010,14 +2055,16 @@ impl Axios24State {
                 }
             }
             let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
-            self.sync_full_console_to_hardware();
-            self.toast(format!("Cena '{}' importada com sucesso!", scn.name));
+            self.toast(format!("Cena '{}' importada offline. A mesa não foi alterada. Reconecte e use Enviar Mix para aplicar.", scn.name));
         } else if let Some(regs) = decode_scene_block(&bytes) {
+            self.hw_link.disconnect();
+            self.demo_running = false;
+            self.push_undo("Importar bloco de cena");
+            self.save_auto_backup();
             self.regs = regs;
             self.scenes[self.active_scene_idx] = regs;
             let _ = save_preset_bin(&self.preset_bin_path, &self.scenes);
-            self.sync_full_console_to_hardware();
-            self.toast(format!("Cena importada (bloco): {}", path.display()));
+            self.toast(format!("Cena importada offline (bloco): {}. A mesa não foi alterada.", path.display()));
         } else {
             self.toast("Erro: arquivo .scn inválido ou corrompido!");
         }
@@ -2612,9 +2659,6 @@ impl Axios24State {
             match ev {
                 NetEvent::ParamUpdates(pairs) => {
                     got_hw_packet = true;
-                    if pairs.iter().any(|&(r, _)| r as usize >= NUM_REGS) {
-                        self.hw_link.firmware_layout = FirmwareLayout::Ax24e2511;
-                    }
                     let layout = self.hw_link.firmware_layout;
                     for (reg, val) in pairs {
                         // Real hardware per-channel VU meter registers (from AX24E @ 0x461200):
@@ -2716,7 +2760,13 @@ impl Axios24State {
                     self.hw_link.read_all_registers();
                     self.toast(format!("Conectado: {} (lendo cena atual da mesa...)", info));
                 }
+                NetEvent::TransportOpened(info) => {
+                    got_hw_packet = false;
+                    self.net_link_lost = true;
+                    self.toast(format!("Aguardando resposta da mesa: {}", info));
+                }
                 NetEvent::Error(err) => {
+                    got_hw_packet = false;
                     self.net_link_lost = true;
                     self.toast(err);
                 }
@@ -3136,9 +3186,11 @@ impl Axios24State {
     pub fn sync_full_console_to_hardware(&mut self) {
         if matches!(self.hw_link.mode, crate::protocol::ConnectionMode::Demo) {
             self.toast("Conecte-se via UDP, TCP ou Serial primeiro para sincronizar com a mesa física.");
+        } else if !self.hw_link.can_write() {
+            self.toast("Envio bloqueado: conexão sem resposta recente ou firmware não reconhecido.");
         } else {
             self.hw_link.sync_all_registers(&self.regs);
-            self.toast("Todos os registradores DSP foram enviados para a Axios 24!");
+            self.toast("Envio da mix solicitado. Aguarde e confira o estado na mesa.");
         }
     }
 
