@@ -352,6 +352,7 @@ dependencies = [
  "png",
  "rfd",
  "serde",
+ "serde_json",
  "serialport",
  "winresource",
 ]

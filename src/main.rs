@@ -11,7 +11,7 @@ pub mod ui;
 pub mod updater;
 
 #[cfg(test)]
-mod audit_diagnostics;
+mod bug_regressions;
 
 use eframe::egui;
 use model::Axios24State;
