@@ -1,5 +1,7 @@
 # Auditoria adicional — 15/12/2026
 
+**Atualização:** as correções e os limites da rodada seguinte estão em `FIXES-RODADA2.md`. A lista abaixo registra a evidência original, anterior às correções. O AutoMix agora atua no áudio local; sua atuação na mesa física continua pendente.
+
 Base: branch `audit/additional-bugs`, derivada de `fix/rust-safety`.
 Nenhum comando foi enviado à mesa física. Os testes usam estado local e canais de mensagens de teste.
 
