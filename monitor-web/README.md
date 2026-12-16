@@ -62,3 +62,10 @@ Teste físico de 16/12/2026, sem fones/caixas conectados: CH1 → AUX3 em -60 dB
 A alternância de sessões UDP durante o diagnóstico mostrou respostas incompletas. A ponte agora compartilha um único socket UDP entre leitura e escrita, com exclusão mútua, em vez de abrir uma porta nova por comando. A confirmação admite uma leitura antiga logo após a escrita e aguarda o valor esperado por tempo limitado, sem repetir automaticamente a escrita.
 
 Dois acessos temporários reais foram lidos simultaneamente; leituras e comandos cruzados foram recusados. Revogar o acesso de AUX3 não interrompeu o de AUX4. Os testes automatizados incluem esses casos, escrita concorrente recusada sem fila, sessão UDP compartilhada e confirmação tardia. Ainda é necessário validar dois celulares físicos simultâneos nesta rodada. Reiniciar a ponte invalida links anteriores; gere novos links para o teste.
+
+
+## Leitura e toque no celular
+
+Puxador mobile retangular de 48 × 44 px e área do controle de 50 px de altura. Botões de ajuste 48 × 48 px; nomes 18 px, níveis 20 px e busca 16 px. Tipografia de navegação, metadados e botões também ampliada, com layout de ações em duas linhas abaixo de 360 px. Conferido no Chromium em larguras de 390 e 320 px sem transbordamento horizontal. O toque no Safari do iPhone requer retorno do usuário.
+
+No monitor conectado, cada fonte é identificada uma única vez (CH01, CH02 ou DIGI L/R); a categoria continua nas abas. O AUX atribuído aparece no topo. O cartão fixo destaca a entrada escolhida no cadastro, não representa outro AUX. Os números continuam provisórios até a leitura dos nomes reais da mesa.

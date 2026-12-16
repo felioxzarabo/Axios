@@ -56,3 +56,40 @@
 #invite-result > .subtitle{margin-bottom:2px}
 
 .admin-app .header > .operator{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;line-height:1.2}
+
+/* Larger type and tactile fader caps for phone use. */
+@media(max-width:700px){
+  .app{padding-left:12px;padding-right:12px;padding-bottom:calc(252px + env(safe-area-inset-bottom,0px))}
+  .header{min-height:64px;gap:10px}.brand{font-size:14px;letter-spacing:1px}.demo{font-size:10px;letter-spacing:.5px}.operator{font-size:14px}
+  .intro{padding-top:20px;padding-bottom:20px}.eyebrow{font-size:11px;line-height:16px;letter-spacing:1.5px}
+  .subtitle{font-size:15px;line-height:1.5;color:#a1b3c8}.assignment{margin-top:16px;padding:12px}
+  .assignment small{font-size:11px;line-height:16px}.assignment strong,.assignment strong span{font-size:15px;line-height:22px}
+  .tabs button{font-size:16px;line-height:20px;min-height:48px;padding-left:12px;padding-right:12px}
+  .search{min-height:50px;gap:10px}.search input{font-size:16px;height:48px}.search-icon{width:20px;height:20px;flex-basis:20px}.search input::placeholder{color:#9aadc3}
+  .bank-info{font-size:13px;line-height:20px;min-height:56px;gap:8px}.paging button{height:44px;width:44px;display:grid;place-items:center;padding:0;font-size:26px;line-height:1}
+  .channel{padding:14px 12px;column-gap:10px}.channel-top{gap:9px;flex-wrap:wrap}.badge{font-size:15px;line-height:22px}.source-kind{font-size:14px;line-height:22px;color:#a8bbcf}
+  .channel-name,.own-area .channel-name{font-size:18px;line-height:25px;min-height:25px;margin-top:8px;margin-bottom:4px}
+  .level-readout{gap:5px}.level-readout output,.own-area .level-readout output{font-size:20px;line-height:25px}.level-readout span{font-size:16px;color:#a1b6cb}
+  .fader-space,.own-area .fader-space{height:66px;padding:8px 2px;margin:0 0 8px}
+  .fader{height:50px;display:block}
+  .fader::-webkit-slider-runnable-track{height:6px}
+  .fader::-webkit-slider-thumb{width:48px;height:44px;margin-top:-20px;margin-left:0;border-radius:6px;border:1px solid #c5d4df;background:linear-gradient(90deg,transparent 46%,#20384c 46% 54%,transparent 54%),repeating-linear-gradient(90deg,transparent 0 5px,#d4e0e7aa 5px 6px,transparent 6px 9px),linear-gradient(180deg,#d0dce5,#7e92a5 44%,#566d83 50%,#b3c4d2);box-shadow:0 3px 8px #0009}
+  .fader::-moz-range-track{height:6px}
+  .fader::-moz-range-thumb{box-sizing:border-box;width:48px;height:44px;border-radius:6px;border:1px solid #c5d4df;background:linear-gradient(90deg,transparent 46%,#20384c 46% 54%,transparent 54%),repeating-linear-gradient(90deg,transparent 0 5px,#d4e0e7aa 5px 6px,transparent 6px 9px),linear-gradient(180deg,#d0dce5,#7e92a5 44%,#566d83 50%,#b3c4d2);box-shadow:0 3px 8px #0009}
+  .fine{gap:8px}.fine button,.own-area .fine button{width:48px;min-width:48px;height:48px;min-height:48px;font-size:25px}
+  .fine span{font-size:16px;line-height:22px;color:#a8bbcf}
+  .pause,.own-area .pause{min-height:48px;height:auto;min-width:0;padding:0 10px;font-size:14px;line-height:20px;gap:6px}.pause-icon{font-size:14px}
+  .own-area{padding:10px 12px max(12px,env(safe-area-inset-bottom));-webkit-backdrop-filter:blur(16px)}
+  .own-caption{font-size:11px;line-height:16px;letter-spacing:1px;padding-bottom:8px}.own-area .channel{padding:10px 12px}
+  .footnote{font-size:12px;line-height:18px;color:#95abc3}#write-status{font-size:14px;line-height:21px;margin-bottom:16px}
+  .admin-app{padding-bottom:24px}.admin-panel label,.admin-panel input,.admin-panel select,#invite-link{font-size:16px}.admin-panel .subtitle{font-size:15px}
+}
+@media(max-width:360px){
+  .header{gap:7px}.brand{font-size:12px}.demo{font-size:9px;padding-left:6px;padding-right:6px}.operator{font-size:12px}
+  .channel .pause{grid-column:1/-1;margin-top:10px;width:100%}.channel .fine{grid-column:1/-1;justify-content:center}
+  .app:not(.admin-app){padding-bottom:calc(312px + env(safe-area-inset-bottom,0px))}
+}
+
+@media(max-width:700px){.assignment > div{min-width:0}.assignment strong{overflow-wrap:anywhere}}
+
+.channel-top[hidden]{display:none}
