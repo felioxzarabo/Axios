@@ -1,3 +1,9 @@
+# Servidor padrão migrado para Rust
+
+O servidor atual é `axios24-monitor.exe`, descrito em [monitor-bridge/README.md](../monitor-bridge/README.md). Ele incorpora estes arquivos web e mantém a mesma API. A implementação `bridge.py` abaixo permanece como referência e fallback da migração, não como requisito para operar.
+
+---
+
 # Monitor web — AUX3/AUX4 e acessos individuais
 
 ## Iniciar

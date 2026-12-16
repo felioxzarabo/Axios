@@ -80,7 +80,7 @@ async function refresh(){
   const response=await fetch('/api/admin',{cache:'no-store',signal:AbortSignal.timeout(3000)});
   if(!response.ok)throw new Error('Administrador disponível apenas no computador principal');
   const state=await response.json();adminToken=state.token;
-  $('#connection').textContent=state.connected?'Mesa conectada · AUX3 / AUX4':'Mesa sem resposta';
+  $('#connection').textContent=state.simulation?'Simulação · AUX3 / AUX4':state.connected?'Mesa conectada · AUX3 / AUX4':'Mesa sem resposta';
   $('#network').textContent=state.lanAddress?`Celulares: conecte ao mesmo Wi-Fi. Servidor em ${state.lanAddress}:8768.`:'Acesso de rede desativado. Os links funcionam somente neste computador.';
   const active=state.sessions.filter(session=>!session.revoked);
   $('#empty-sessions').hidden=active.length>0;

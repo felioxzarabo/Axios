@@ -72,7 +72,7 @@ if(live){
    if(!state.isOperator){$('#operator').textContent='Meu acesso';}
    const fresh=state.connected===true;writeToken=state.writeToken||'';writableChannels=Array.isArray(state.writableChannels)?state.writableChannels:[];
    for(const c of data){const source=state.channels.find(x=>x.id===c.id);c.fresh=fresh&&source&&Number.isFinite(source.db);if(c.fresh&&!c.pending&&!c.dragging)c.db=source.db;if(!c.pending&&!c.dragging)paint(c);}
-   $('.demo').textContent=fresh?'MESA CONECTADA':'SEM RESPOSTA';
+   $('.demo').textContent=state.simulation?'SIMULAÇÃO':fresh?'MESA CONECTADA':'SEM RESPOSTA';
   }catch{for(const c of data){c.fresh=false;c.dragging=false;paint(c);}$('.demo').textContent='SEM CONEXÃO';}
   setTimeout(refresh,1000);
  }
