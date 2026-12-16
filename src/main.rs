@@ -7,6 +7,7 @@ pub mod midi;
 pub mod model;
 pub mod multitrack;
 pub mod protocol;
+pub mod wire;
 pub mod ui;
 pub mod updater;
 
