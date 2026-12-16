@@ -31,7 +31,8 @@ pub fn verified(data:&[u8])->Option<(u8,&[u8])>{
 pub fn parse_registers(data:&[u8])->BTreeMap<u16,u16>{
     let Some((6,payload))=verified(data) else{return BTreeMap::new();};
     if payload.len()%4!=0{return BTreeMap::new();}
-    payload.chunks_exact(4).filter_map(|p|{let reg=u16::from_be_bytes([p[0],p[1]]);let val=u16::from_be_bytes([p[2],p[3]]);registers().contains(&reg).then_some((reg,val))}).collect()
+    let allowed=registers();
+    payload.chunks_exact(4).filter_map(|p|{let reg=u16::from_be_bytes([p[0],p[1]]);let val=u16::from_be_bytes([p[2],p[3]]);allowed.contains(&reg).then_some((reg,val))}).collect()
 }
 pub fn parse_name(data:&[u8])->Option<(u8,String)>{
     let (0x2e,payload)=verified(data)? else{return None;};

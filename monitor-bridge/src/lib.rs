@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn mapping_all_channels_and_flag_preservation(){for aux in AUXS{for ch in 0..26{assert_eq!(hardware::register(ch,aux),Some(0x40+ch as u16*0x3e+0x0d+aux as u16-1));assert_eq!(hardware::encode_db(0xc000,-60.0).unwrap(),0xc258);}}assert!(hardware::register(26,3).is_none());assert!(hardware::register(0,9).is_none());assert!(hardware::encode_db(0,f64::NAN).is_err());}
     #[test]
-    fn crc_length_and_unrelated_register_rejection(){let frame=wire::build_frame(6,&[0,0x4f,2,0x58,0,0x4d,4,0xb0]);assert_eq!(hardware::parse_registers(&frame),BTreeMap::from([(0x4f,600)]));let mut corrupt=frame.clone();corrupt[4]^=1;assert!(hardware::parse_registers(&corrupt).is_empty());let mut trailing=frame;trailing.push(0);assert!(hardware::parse_registers(&trailing).is_empty());}
+    fn crc_length_and_unrelated_register_rejection(){let frame=wire::build_frame(6,&[0,0x4f,2,0x58,0x0f,0xff,4,0xb0]);assert_eq!(hardware::parse_registers(&frame),BTreeMap::from([(0x4f,600)]));let mut corrupt=frame.clone();corrupt[4]^=1;assert!(hardware::parse_registers(&corrupt).is_empty());let mut trailing=frame;trailing.push(0);assert!(hardware::parse_registers(&trailing).is_empty());}
     #[test]
     fn simulator_never_changes_another_send(){let mut sim=SimHardware::default();let before=sim.snapshot().unwrap();sim.write(25,3,-32.0).unwrap();let after=sim.snapshot().unwrap();let changes:Vec<_>=after.iter().filter(|(r,v)|before[r]!=**v).map(|(r,_)|*r).collect();assert_eq!(changes,vec![hardware::register(25,3).unwrap()]);}
     #[test]
