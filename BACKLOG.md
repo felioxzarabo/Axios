@@ -69,3 +69,15 @@ Detalhes e limites atuais: `monitor-web/README.md`. As anotações históricas a
 - [ ] Repetir queda/retorno de Wi-Fi no iPhone contra a ponte Rust; aprovado anteriormente na ponte Python.
 
 Ver `monitor-bridge/README.md` e `monitor-bridge/VALIDACAO.md`. Outros AUX, nomes reais, FX/estéreo e persistência após reinício normal continuam pendentes.
+
+
+## Atualização — oito AUX e leitura de nomes (16/12/2026)
+
+- [x] Habilitar AUX1–AUX8 com testes de autorização de todos os 56 pares cruzados.
+- [x] Validar alteração e restauração de um envio em cada AUX físico; os 208 envios terminaram sem diferenças.
+- [x] Consultar os 26 nomes pela sessão UDP compartilhada, sem comando de renomeação.
+- [x] Exibir nomes personalizados e permitir busca por nome ou número sem repetir o identificador na tela.
+- [ ] Conferir um nome personalizado na mesa real após o usuário renomear um canal: as 26 respostas atuais são vazias.
+- [x] Atualizar a ponte Rust preservando os dois links existentes e sem ampliar a validade.
+
+FX, estéreo e persistência dos acessos após reinício continuam pendentes. Detalhes em `monitor-bridge/VALIDACAO.md`.

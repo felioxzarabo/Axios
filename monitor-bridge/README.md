@@ -1,6 +1,6 @@
 # Axios Monitor — servidor Rust
 
-Executável independente do aplicativo desktop, sem Python, Node ou conexão com nuvem para operar. Painel e QR generator são incorporados ao binário. Disponibiliza os envios CH1–24 e DIGI L/R para AUX3 e AUX4, com administrador loopback e acessos individuais por músico na LAN.
+Executável independente do aplicativo desktop, sem Python, Node ou conexão com nuvem para operar. Painel e QR generator são incorporados ao binário. Disponibiliza os envios CH1–24 e DIGI L/R para AUX1 a AUX8, com administrador loopback e acessos individuais por músico na LAN.
 
 ## Executar no Windows
 
@@ -28,10 +28,17 @@ No Linux, remova `.exe`. O Python é usado somente pelos testes de contrato e pe
 
 `migrate_from_python.py` é uma ferramenta de transição, não uma parte do servidor. Consulta os convites pelo administrador local, mantém credenciais apenas na memória e envia os acessos à entrada padrão da nova instância Rust. Preserva IDs, tokens, nomes, AUX e canal próprio. Não grava senhas ou tokens em arquivo e não os imprime. Aguarda o encerramento da ponte anterior antes de iniciar a nova; se a inicialização falhar, pode reativar a implementação Python com os mesmos acessos.
 
-O argumento obrigatório `--old-started-unix` deve vir do horário real de início do processo Python. Como a API antiga não informa a expiração individual, a migração usa o prazo conservador de oito horas menos a idade do processo antigo: nunca estende a validade. Pode reduzir a validade restante de sessões criadas mais tarde. Se o processo tem oito horas ou mais, a migração recusa preservar os acessos e mantém a ponte anterior intacta.
+O argumento obrigatório `--old-started-unix` deve vir do horário real de início do processo Python. Como a API antiga não informa a expiração individual, a migração usa o prazo conservador de oito horas menos a idade do processo antigo: nunca estende a validade. Pode reduzir a validade restante de sessões criadas mais tarde. Se a API de origem não informa a expiração e o processo tem oito horas ou mais, a migração recusa preservar os acessos e mantém a ponte anterior intacta. Versões Rust que fornecem `expiresInSeconds` usam o prazo individual restante, descontando o tempo da transferência.
 
 A importação Rust só existe na inicialização por `--import-sessions-stdin`, não por HTTP. Exige uma instância sem acessos e valida todas as entradas antes de aceitar a transferência. Tokens são obtidos do gerador seguro do sistema operacional.
 
 ## Alcance atual
 
-AUX3/AUX4 permanecem os únicos habilitados; não libera outros AUX por presunção. Nomes reais dos canais, FX e estéreo continuam pendentes. HTTP usa rede privada confiável; a autorização deste servidor não bloqueia aplicativos que acessem diretamente o protocolo da mesa. A sessão do músico bloqueia os controles ao perder a rede e atualiza os valores ao reconectar; o cenário foi testado pelo usuário na ponte anterior e deve ser repetido após a troca.
+AUX1 a AUX8 foram validados em leitura, escrita e restauração na mesa física. Os nomes dos canais são consultados com opcode 0x2E, em lotes de quatro por ciclo, usando a mesma sessão UDP. Nomes vazios mantêm CH01…CH24/DIGI L/R. FX e estéreo continuam pendentes. HTTP usa rede privada confiável; a autorização deste servidor não bloqueia aplicativos que acessem diretamente o protocolo da mesa. A sessão do músico bloqueia os controles ao perder a rede e atualiza os valores ao reconectar; o cenário foi testado pelo usuário na ponte anterior e deve ser repetido após a troca.
+
+
+## Atualização com oito AUX e nomes
+
+O administrador permite AUX1–AUX8. A autorização compara sempre a sessão com o AUX solicitado; os testes verificam os 56 pares cruzados possíveis. A consulta numérica é dividida em lotes de 52 registros, evitando exceder o tamanho de um quadro de resposta. Os nomes são atualizados em aproximadamente sete segundos, sem usar comando de renomeação.
+
+A API de convite inclui `expiresInSeconds`, permitindo uma transferência exata de validade em atualizações futuras. A ferramenta de handoff também aceita `--source-backend rust --fallback-binary CAMINHO_DA_VERSAO_ANTERIOR`; preserva credenciais apenas na memória e pode reativar a versão anterior se a nova não iniciar.
