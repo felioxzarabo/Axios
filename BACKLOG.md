@@ -45,3 +45,15 @@ Não há validação em hardware nesta rodada. Os binários originais baixados p
 - [ ] Testes de autorização cruzada: token do AUX1 não pode ler ou escrever AUX2/MAIN, inclusive enviando requisições manualmente.
 - [ ] Auditar o modo monitor pessoal existente: atualmente é uma tela/trava local; não comprova autenticação ou autorização para múltiplos usuários.
 - [ ] Explicar o limite de alcance: o servidor controla seus próprios clientes; clientes com acesso direto ao protocolo da mesa exigem avaliação da proteção da própria rede/mesa.
+
+
+## Atualização — monitor web com AUX3/AUX4 (16/12/2026)
+
+- [x] Administrador local cria e revoga links efêmeros por músico, com AUX3 ou AUX4 atribuído e canal próprio em destaque.
+- [x] Servidor Python provisório autoriza leitura e escrita por AUX; testes cruzados AUX3/AUX4, revogação e expiração.
+- [x] Teste físico de CH1 nos dois AUX, conferência dos 208 envios de entrada e restauração dos valores iniciais.
+- [x] Compartilhar uma sessão UDP para as leituras e escritas de todos os clientes.
+- [ ] Testar dois celulares físicos simultâneos, cada um com um AUX diferente.
+- [ ] Migrar a ponte para Rust; suporte aos outros AUX, FX, estéreo, nomes reais e QR code continuam pendentes.
+
+Detalhes e limites atuais: `monitor-web/README.md`. As anotações históricas anteriores descrevem as rodadas em que foram escritas.

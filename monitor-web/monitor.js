@@ -1,6 +1,8 @@
 'use strict';
 const live=new URLSearchParams(location.search).get('live')==='1';
-const auxLabel=live?'AUX 4':'AUX 1';
+let auxNumber=live?Number(new URLSearchParams(location.search).get('aux')||4):1;
+if(live&&![3,4].includes(auxNumber))auxNumber=4;
+let auxLabel=live?'AUX':'AUX 1';
 const data=[
  {id:0,name:'Voz principal',group:'Vozes',color:'#35d8cd',db:-4},
  {id:1,name:'Voz de apoio',group:'Vozes',color:'#a38aff',db:-10},
@@ -33,10 +35,10 @@ function paint(c){document.querySelectorAll(`[data-channel="${c.id}"]`).forEach(
 async function change(c,db){if(live){
  if(!c.fresh||!writableChannels.includes(c.id)||c.pending)return;
  c.pending=true;paint(c);
- try{const response=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json','X-Axios-Token':writeToken,...authHeaders()},body:JSON.stringify({channel:c.id,aux:4,db:Math.max(-120,Math.min(0,db))}),signal:AbortSignal.timeout(6000)});
+ try{const response=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json','X-Axios-Token':writeToken,...authHeaders()},body:JSON.stringify({channel:c.id,aux:auxNumber,db:Math.max(-120,Math.min(0,db))}),signal:AbortSignal.timeout(6000)});
  const result=await response.json();
  if(!response.ok)throw new Error(result.error||'Sem confirmação da mesa. Confira o envio antes de tentar novamente.');
- if(!result.confirmed||!Number.isFinite(result.db))throw new Error('Resposta inválida');
+ if(!result.confirmed||result.aux!==auxNumber||result.channel!==c.id||!Number.isFinite(result.db))throw new Error('Resposta inválida');
  c.db=result.db;if(c.db>-115)delete c.saved;$('.demo').textContent='VALOR CONFIRMADO';$('#write-status').textContent='Valor confirmado pela mesa.';return true;
  }catch(error){c.fresh=false;$('.demo').textContent='SEM CONFIRMAÇÃO';$('#write-status').textContent=error.message;}
  finally{c.pending=false;paint(c);}return false;
@@ -48,22 +50,25 @@ for(const name of groups){const button=document.createElement('button');button.t
 $('#own').append(makeCard(data[ownId],true));$('#search').addEventListener('input',event=>{query=event.target.value.toLocaleLowerCase('pt-BR');page=0;render();});$('#prev').addEventListener('click',()=>{page--;render();});$('#next').addEventListener('click',()=>{page++;render();});$('#operator').addEventListener('click',()=>{if(live&&!sessionToken)location.href='/admin.html';else $('#operator-dialog').showModal();});let last=capacity();window.addEventListener('resize',()=>{if(capacity()!==last){last=capacity();render();}});render();
 
 if(live){
- document.title='Axios · AUX 4 ao vivo';
- $('.assignment strong').replaceChildren(document.createTextNode('AUX 4 · Monitor pessoal'));
- const status=document.createElement('p');status.id='write-status';status.setAttribute('role','status');status.textContent='Envios para AUX4 liberados. Solte o fader para enviar e aguarde a confirmação.';$('.intro').after(status);
+ document.title='Axios · Monitor ao vivo';
+ $('.assignment strong').replaceChildren(document.createTextNode('Identificando retorno…'));
+ const status=document.createElement('p');status.id='write-status';status.setAttribute('role','status');status.textContent='Solte o fader para enviar ao seu AUX e aguarde a confirmação.';$('.intro').after(status);
  $('.own-caption').textContent='CANAL EM DESTAQUE';
- $('.workspace').setAttribute('aria-label','Leitura real do AUX 4');
- $('.footnote').textContent='Leitura real dos envios CH1–24 e DIGI L/R para AUX 4. Controle exclusivo dos envios para AUX4. Nomes provisórios por número.';
+ $('.workspace').setAttribute('aria-label','Leitura real do retorno atribuído');
+ $('.footnote').textContent='Controle exclusivo dos envios CH1–24 e DIGI L/R para o seu AUX. Nomes provisórios por número.';
  $('.demo').textContent='CONECTANDO';
- document.querySelector('#operator-dialog p:not(.eyebrow)').textContent='Este acesso controla somente os envios para AUX4. O operador administra e revoga os links no computador principal.';
+ document.querySelector('#operator-dialog p:not(.eyebrow)').textContent='Este acesso controla somente os envios para o AUX atribuído. O operador administra e revoga os links no computador principal.';
  async function refresh(){
   try{
-   const response=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(2500),headers:authHeaders()});
+   const response=await fetch('/api/state'+(!sessionToken?`?aux=${auxNumber}`:''),{cache:'no-store',signal:AbortSignal.timeout(2500),headers:authHeaders()});
    if(!response.ok){if(response.status===403){writableChannels=[];$('#write-status').textContent='Acesso inválido, expirado ou revogado. Solicite um novo link ao operador.';}throw new Error('Leitura indisponível');}
    const state=await response.json();
-   if(state.aux!==4||!Array.isArray(state.channels))throw new Error('Resposta incompatível');
-   if(Number.isInteger(state.ownChannel)&&state.ownChannel!==ownId){ownId=state.ownChannel;$('#own').replaceChildren(makeCard(data[ownId],true));render();}
-   $('.assignment strong').textContent=`AUX 4 · ${state.musician||'Monitor pessoal'}`;
+   if(![3,4].includes(state.aux)||!Array.isArray(state.channels))throw new Error('Resposta incompatível');
+   const changedAux=auxNumber!==state.aux||auxLabel==='AUX';
+   auxNumber=state.aux;auxLabel=`AUX ${auxNumber}`;document.title=`Axios · ${auxLabel} ao vivo`;
+   if(changedAux){for(const c of data){delete c.saved;c.fresh=false;}page=0;}
+   if(Number.isInteger(state.ownChannel)&&state.ownChannel>=0&&state.ownChannel<data.length&&(state.ownChannel!==ownId||changedAux)){ownId=state.ownChannel;$('#own').replaceChildren(makeCard(data[ownId],true));render();}
+   $('.assignment strong').textContent=`${auxLabel} · ${state.musician||'Monitor pessoal'}`;
    if(!state.isOperator){$('#operator').textContent='Meu acesso';}
    const fresh=state.connected===true;writeToken=state.writeToken||'';writableChannels=Array.isArray(state.writableChannels)?state.writableChannels:[];
    for(const c of data){const source=state.channels.find(x=>x.id===c.id);c.fresh=fresh&&source&&Number.isFinite(source.db);if(c.fresh&&!c.pending&&!c.dragging)c.db=source.db;if(!c.pending&&!c.dragging)paint(c);}
