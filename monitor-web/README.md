@@ -20,7 +20,7 @@ Se o computador mudar de endereço, adapte esse argumento. A mesa está configur
 
 ## Administrador e músico
 
-No administrador local, crie nome, escolha AUX3 ou AUX4 e defina o canal próprio. Copie o link individual e envie ao músico conectado ao mesmo Wi-Fi. O link é uma credencial: concede controle dos envios somente para o AUX atribuído. Não compartilhe publicamente. Não há login em nuvem, instalação no telefone ou QR code nesta etapa. Links atribuídos ao mesmo AUX controlam a mesma mix. Atribua AUX3 a um músico e AUX4 a outro para mixes independentes.
+No administrador local, crie nome, escolha AUX3 ou AUX4 e defina o canal próprio. Copie o link individual e envie ao músico conectado ao mesmo Wi-Fi. O link é uma credencial: concede controle dos envios somente para o AUX atribuído. Não compartilhe publicamente. Não há login em nuvem nem instalação no telefone. O administrador gera o QR code localmente para cada link. Links atribuídos ao mesmo AUX controlam a mesma mix. Atribua AUX3 a um músico e AUX4 a outro para mixes independentes.
 
 O operador pode revogar o acesso. Leituras e comandos posteriores são rejeitados no servidor; o painel bloqueia em até um ciclo de atualização. A revogação aguarda comandos que já estejam em execução. Links expiram em oito horas e são invalidados ao reiniciar; não são gravados em disco. O canal próprio fica destacado, e não limita os demais envios da mix.
 
@@ -48,7 +48,7 @@ Hardware AXIOS24E / AX24E 25.11.01.001: leitura dos 3518 registros, CH1 → AUX4
 
 ## Alcance
 
-Ponte Python provisória; não é o servidor Rust definitivo. Ainda faltam autenticação persistente do operador para instalação em produção, QR code, configuração de mesa, nomes reais, FX, outros AUX/estéreo, teste de múltiplos aparelhos Android/iPhone e migração para Rust. Não há validação em ensaio/show.
+Ponte Python provisória; não é o servidor Rust definitivo. Ainda faltam autenticação persistente do operador para instalação em produção, configuração de mesa, nomes reais, FX, outros AUX/estéreo, teste de múltiplos aparelhos Android/iPhone e migração para Rust. Não há validação em ensaio/show.
 
 Rodada ampliada validada: CH4 → AUX4 de -9,3 para -10,3 dB e volta a -9,3; CH7 → AUX4 pausado e retomado a -13,3 dB. Cadastro temporário, leitura individual, bloqueio de outro AUX e revogação também conferidos no servidor real. Interface LAN respondeu e recusou leitura sem token e acesso ao administrador. O acesso a partir de telefone físico ainda precisa ser testado; nenhuma regra de firewall foi modificada.
 
@@ -69,3 +69,14 @@ Dois acessos temporários reais foram lidos simultaneamente; leituras e comandos
 Puxador mobile retangular de 48 × 44 px e área do controle de 50 px de altura. Botões de ajuste 48 × 48 px; nomes 18 px, níveis 20 px e busca 16 px. Tipografia de navegação, metadados e botões também ampliada, com layout de ações em duas linhas abaixo de 360 px. Conferido no Chromium em larguras de 390 e 320 px sem transbordamento horizontal. O toque no Safari do iPhone requer retorno do usuário.
 
 No monitor conectado, cada fonte é identificada uma única vez (CH01, CH02 ou DIGI L/R); a categoria continua nas abas. O AUX atribuído aparece no topo. O cartão fixo destaca a entrada escolhida no cadastro, não representa outro AUX. Os números continuam provisórios até a leitura dos nomes reais da mesa.
+
+
+## Recuperar e compartilhar acessos ativos
+
+Clique no cartão do músico em Acessos ativos. O painel mostra nome, AUX, link e QR code daquele mesmo acesso; selecione outro cartão para alternar e volte ao primeiro sem gerar outra credencial. A seleção é mantida ao atualizar a página enquanto a sessão continua ativa. Copiar link e Abrir monitor do músico usam sempre o acesso selecionado. Revogar é uma ação separada e não seleciona outro cartão.
+
+A lista geral não expõe os links. A recuperação usa `/api/admin/invite?id=...`, restrito ao administrador loopback e ao token da instância. Sessões expiradas/revogadas não podem ter convites recuperados. O QR code é gerado no navegador com a biblioteca MIT `qrcode-generator` 2.0.4 distribuída localmente; nenhuma credencial é enviada a um gerador de QR externo. Origem, versão, hash e licença estão em `vendor/`.
+
+Teste de interface: alternância Ana/AUX3 ↔ Cris/AUX4, recuperação do mesmo link e mesmo QR da Ana após alternar e após atualizar a página. Conferido em 390 px sem transbordamento. Um QR de teste foi decodificado por um leitor independente, confirmando o URL completo. Testes do servidor cobrem recuperação estável após criar outro acesso, bloqueio pela LAN/sem token e indisponibilidade após revogação/expiração.
+
+O armazenamento das sessões continua em memória. Reiniciar a ponte invalida os links; o operador deve recriar os acessos. Na instalação desta versão, os dois cadastros ativos foram preservados por metadados e recriados: os links anteriores devem ser substituídos pelos novos exibidos no administrador. Nenhuma alteração de áudio foi necessária.

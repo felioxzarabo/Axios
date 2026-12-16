@@ -145,6 +145,27 @@ class HTTPTests(unittest.TestCase):
         finally:
             bridge.BUSY.release()
 
+    def test_admin_recovers_the_same_invite_after_other_accesses_are_created(self):
+        first=self.session(3)
+        second=self.session(4)
+        path='/api/admin/invite?id='+first['id']
+        status,invite=self.request(path,host='127.0.0.1:8768',admin=True)
+        self.assertEqual(status,200);self.assertEqual(invite['aux'],3)
+        self.assertTrue(invite['link'].endswith('#session='+first['token']))
+        self.assertNotIn(second['token'],invite['link'])
+        self.assertEqual(self.request(path,host='127.0.0.1:8768',admin=True)[1]['link'],invite['link'])
+        self.assertEqual(self.request(path,host='127.0.0.1:8768')[0],403)
+        self.assertEqual(self.request(path,token=first['token'],admin=True)[0],403)
+        self.assertEqual(self.request('/api/admin/invite?id=missing',host='127.0.0.1:8768',admin=True)[0],404)
+        bridge.revoke_session(first['id'])
+        self.assertEqual(self.request(path,host='127.0.0.1:8768',admin=True)[0],404)
+        self.assertEqual(self.request('/api/admin/invite?id='+second['id'],host='127.0.0.1:8768',admin=True)[0],200)
+
+    def test_expired_access_has_no_recoverable_invite(self):
+        session=self.session(3)
+        bridge.SESSIONS[session['id']]['expires']=time.monotonic()-1
+        self.assertEqual(self.request('/api/admin/invite?id='+session['id'],host='127.0.0.1:8768',admin=True)[0],404)
+
 class Aux3MappingTests(unittest.TestCase):
     def test_all_aux3_writes_use_adjacent_register_without_changing_flags(self):
         for channel in range(26):

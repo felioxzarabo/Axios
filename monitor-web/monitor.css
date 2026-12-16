@@ -93,3 +93,12 @@
 @media(max-width:700px){.assignment > div{min-width:0}.assignment strong{overflow-wrap:anywhere}}
 
 .channel-top[hidden]{display:none}
+
+/* Existing musician accesses can be selected and shared again. */
+.access-help{margin-bottom:16px}.session-row{padding:6px 0;gap:12px;border-radius:8px}
+.session-select{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;flex:1;min-width:0;min-height:74px;padding:12px;border:1px solid transparent;background:transparent;border-radius:8px}
+.session-info{display:block;min-width:0}.session-info strong{display:block;font-size:16px;overflow-wrap:anywhere}.session-info .subtitle{display:block;margin-top:6px;font-size:13px;line-height:20px}.session-arrow{font-size:25px;color:#8baec5;flex-shrink:0}
+.session-select:hover{background:#172b3c}.session-row.selected .session-select{background:#143239;border-color:#3b777c}.session-select[aria-pressed=true] .session-arrow{color:#6ae6d9}
+#invite-title{font-size:20px;line-height:1.4;overflow-wrap:anywhere}#invite-result > .subtitle{margin-bottom:12px}
+.invite-code{margin:16px 0;background:#fff;border-radius:10px;padding:12px;max-width:304px;color:#152638;text-align:center}.invite-code img{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}.invite-code figcaption{font-size:12px;line-height:18px;margin-top:6px}
+@media(max-width:700px){.session-row{gap:8px}.session-select{padding:10px}.session-info .subtitle{font-size:14px}.session-row .revoke{font-size:14px;padding:10px}.invite-code{margin-left:auto;margin-right:auto}.access-help{font-size:15px}}

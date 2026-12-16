@@ -175,6 +175,19 @@ def new_session(body):
                          'expires': now + 8 * 3600, 'revoked': False}
         return dict(SESSIONS[sid])
 
+def invite_payload(session):
+    address = LAN_IP or '127.0.0.1'
+    return {'id': session['id'], 'name': session['name'], 'aux': session['aux'],
+            'ownChannel': session['ownChannel'],
+            'link': 'http://' + address + ':8768/?live=1#session=' + session['token']}
+
+def get_invite(sid):
+    with LOCK:
+        session = SESSIONS.get(sid)
+        if session is None or session['revoked'] or session['expires'] <= time.monotonic():
+            raise LookupError('Acesso expirado, revogado ou não encontrado')
+        return invite_payload(session)
+
 def session_for(token):
     with LOCK:
         for session in SESSIONS.values():
@@ -208,7 +221,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def log_message(self, format, *args):
         # No bearer tokens, invite links or request bodies in access logs.
-        if self.path.split('?', 1)[0] not in ('/api/state', '/api/admin'):
+        if self.path.split('?', 1)[0] not in ('/api/state', '/api/admin', '/api/admin/invite'):
             print(self.command, self.path.split('?', 1)[0], flush=True)
 
     def end_headers(self):
@@ -271,6 +284,18 @@ class Handler(SimpleHTTPRequestHandler):
                 if identity['id'] == 'operator':
                     state['writeToken'] = TOKEN
                 self.json_response(200, state)
+            elif path == '/api/admin/invite':
+                if not self.local_admin() or not secrets.compare_digest(self.headers.get('X-Axios-Token', ''), TOKEN):
+                    raise PermissionError('Administrador local necessário')
+                params = parse_qs(urlsplit(self.path).query, max_num_fields=2)
+                if set(params) != {'id'} or len(params['id']) != 1:
+                    raise ValueError('Identificador inválido')
+                try:
+                    invite = get_invite(params['id'][0])
+                except LookupError as error:
+                    self.json_response(404, {'error': str(error)})
+                    return
+                self.json_response(200, invite)
             elif path == '/api/admin':
                 if not self.local_admin():
                     raise PermissionError('Administrador disponível somente neste computador')
@@ -279,9 +304,9 @@ class Handler(SimpleHTTPRequestHandler):
                                 for session in SESSIONS.values() if session['expires'] > time.monotonic()]
                 self.json_response(200, {'token': TOKEN, 'sessions': sessions, 'lanAddress': LAN_IP,
                                          'connected': any(fresh_state(aux)['connected'] for aux in AUXS), 'availableAux': list(AUXS)})
-            elif path in ('/admin.html', '/admin.js') and not self.local_admin():
+            elif path in ('/admin.html', '/admin.js', '/vendor/qrcode-generator.js') and not self.local_admin():
                 raise PermissionError('Administrador local')
-            elif path in ('/', '/index.html', '/monitor.js', '/monitor.css', '/admin.html', '/admin.js'):
+            elif path in ('/', '/index.html', '/monitor.js', '/monitor.css', '/admin.html', '/admin.js', '/vendor/qrcode-generator.js'):
                 super().do_GET()
             else:
                 self.send_error(404)
@@ -306,8 +331,7 @@ class Handler(SimpleHTTPRequestHandler):
                     raise PermissionError('Administrador local necessário')
                 if path.endswith('/create'):
                     session = new_session(body)
-                    address = LAN_IP or '127.0.0.1'
-                    self.json_response(201, {'id': session['id'], 'link': 'http://' + address + ':8768/?live=1#session=' + session['token']})
+                    self.json_response(201, invite_payload(session))
                 else:
                     if not isinstance(body, dict) or set(body) != {'id'} or not isinstance(body['id'], str):
                         raise ValueError('Revogação inválida')
