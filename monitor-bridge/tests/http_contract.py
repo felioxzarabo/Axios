@@ -81,6 +81,29 @@ class Contract(unittest.TestCase):
             self.assertEqual(self.request('/api/send',body,admin=True)[0],400)
         self.assertEqual(self.request('/api/send',raw='{"channel":0,"aux":3,"aux":4,"db":-10}',admin=True)[0],400)
 
+    def test_stdin_handoff_keeps_an_existing_musician_credential(self):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+        token='existing_python_credential_0123456789abcdef'
+        transfer=[{'id':'0123456789abcdef01234567','name':'Ana','aux':3,'ownChannel':23,'token':token,'remaining_seconds':60}]
+        process=subprocess.Popen([str(BINARY),'--simulate','--port',str(port),'--import-sessions-stdin'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        try:
+            process.stdin.write(json.dumps(transfer).encode());process.stdin.close()
+            for _ in range(100):
+                if process.poll() is not None:raise RuntimeError('Handoff process exited')
+                try:
+                    conn=http.client.HTTPConnection('127.0.0.1',port,timeout=2)
+                    conn.request('GET','/api/state',headers={'Authorization':'Bearer '+token})
+                    response=conn.getresponse();state=json.loads(response.read());conn.close()
+                    if response.status==200:
+                        self.assertEqual(state['aux'],3);self.assertEqual(state['ownChannel'],23)
+                        self.assertEqual(state['backend'],'rust');break
+                except OSError:pass
+                time.sleep(.05)
+            else:self.fail('Existing credential was not transferred')
+        finally:
+            process.terminate();process.wait(timeout=5);process.stderr.close()
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True)
     args=parser.parse_args();BINARY=pathlib.Path(args.binary).resolve()
