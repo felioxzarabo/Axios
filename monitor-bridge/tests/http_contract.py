@@ -44,7 +44,7 @@ class Contract(unittest.TestCase):
         if response_headers.get('Content-Type','').startswith('application/json'):data=json.loads(data)
         return status,data
     def create(self,aux):
-        status,invite=self.request('/api/admin/create',{'name':'Ana' if aux==3 else 'Cris','aux':aux,'ownChannel':aux+18},admin=True)
+        status,invite=self.request('/api/admin/create',{'name':'Ana' if aux==3 else 'Cris','aux':aux,'ownChannel':(aux+18)%26},admin=True)
         self.assertEqual(status,201);return invite,invite['link'].split('#session=')[1]
     def test_assets_and_offline_qr_are_embedded(self):
         for path,marker in [('/admin.html',b'invite-qr'),('/monitor.js',b'auxNumber'),('/monitor.css',b'session-select'),('/vendor/qrcode-generator.js',b'createDataURL')]:
