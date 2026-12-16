@@ -57,3 +57,15 @@ Não há validação em hardware nesta rodada. Os binários originais baixados p
 - [ ] Migrar a ponte para Rust; suporte aos outros AUX, FX, estéreo, nomes reais e QR code continuam pendentes.
 
 Detalhes e limites atuais: `monitor-web/README.md`. As anotações históricas anteriores descrevem as rodadas em que foram escritas.
+
+
+## Atualização — ponte Rust (16/12/2026)
+
+- [x] Servidor Rust independente, com painel e QR incorporados ao executável.
+- [x] Compartilhar o enquadramento e CRC do protocolo com desktop/emulador.
+- [x] Testes de API/permissões, build e execução simulada em Windows/Linux.
+- [x] Transferir os dois acessos ativos sem mudar seus links nem ampliar a validade.
+- [x] Confirmar leitura de AUX3/AUX4 e escrita/restauração de um envio na mesa física pela API Rust.
+- [ ] Repetir queda/retorno de Wi-Fi no iPhone contra a ponte Rust; aprovado anteriormente na ponte Python.
+
+Ver `monitor-bridge/README.md` e `monitor-bridge/VALIDACAO.md`. Outros AUX, nomes reais, FX/estéreo e persistência após reinício normal continuam pendentes.
