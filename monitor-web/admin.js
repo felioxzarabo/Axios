@@ -1,7 +1,8 @@
 'use strict';
 const $=selector=>document.querySelector(selector);
 let adminToken='', selectedId='', displayedId='', loadingId='', selectionGeneration=0;
-let sessionsSignature='', refreshing=false;
+let sessionsSignature='', refreshing=false,channelNames={};
+function channelLabel(id){const code=id<24?`CH ${String(id+1).padStart(2,'0')}`:id===24?'DIGI L':'DIGI R';const name=(channelNames[id]||'').trim();return name&&name.replace(/\s/g,'').toLowerCase()!==code.replace(/\s/g,'').toLowerCase()?`${code} · ${name}`:code;}
 try{selectedId=sessionStorage.getItem('axios-selected-access')||'';}catch{}
 for(let id=0;id<26;id++){
  const option=document.createElement('option');option.value=id;
@@ -46,7 +47,7 @@ async function selectAccess(id){
  finally{if(loadingId===id)loadingId='';}
 }
 function renderSessions(active){
- const signature=JSON.stringify(active);
+ const signature=JSON.stringify([active,channelNames]);
  if(signature===sessionsSignature){markSelected();return;}
  sessionsSignature=signature;$('#sessions').replaceChildren();
  for(const session of active){
@@ -57,7 +58,7 @@ function renderSessions(active){
   const text=document.createElement('span');text.className='session-info';
   const name=document.createElement('strong');name.textContent=session.name;
   const detail=document.createElement('span');detail.className='subtitle';
-  detail.textContent=`AUX ${session.aux} · canal próprio ${session.ownChannel<24?session.ownChannel+1:session.ownChannel===24?'DIGI L':'DIGI R'}`;
+  detail.textContent=`AUX ${session.aux} · canal próprio ${channelLabel(session.ownChannel)}`;
   const arrow=document.createElement('span');arrow.className='session-arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
   text.append(name,detail);select.append(text,arrow);select.addEventListener('click',()=>selectAccess(session.id));
   const revoke=document.createElement('button');revoke.type='button';revoke.className='revoke';revoke.textContent='Revogar';
@@ -80,8 +81,9 @@ async function refresh(){
   const response=await fetch('/api/admin',{cache:'no-store',signal:AbortSignal.timeout(3000)});
   if(!response.ok)throw new Error('Administrador disponível apenas no computador principal');
   const state=await response.json();adminToken=state.token;
-  $('#connection').textContent=state.simulation?'Simulação · AUX3 / AUX4':state.connected?'Mesa conectada · AUX3 / AUX4':'Mesa sem resposta';
+  $('#connection').textContent=state.simulation?'Simulação':state.connected?'Mesa conectada · AUX1 a AUX8':'Mesa sem resposta';
   $('#network').textContent=state.lanAddress?`Celulares: conecte ao mesmo Wi-Fi. Servidor em ${state.lanAddress}:8768.`:'Acesso de rede desativado. Os links funcionam somente neste computador.';
+  channelNames=state.channelNames||{};for(const option of $('#own-channel').options)option.textContent=channelLabel(Number(option.value));
   const active=state.sessions.filter(session=>!session.revoked);
   $('#empty-sessions').hidden=active.length>0;
   if(selectedId&&!active.some(session=>session.id===selectedId)){selectedId='';rememberSelection();clearDetails();}

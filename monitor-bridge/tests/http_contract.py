@@ -77,7 +77,7 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.request('/api/send',{'channel':0,'aux':3,'db':-10},token=token)[0],403)
     def test_origin_schema_and_unsupported_aux(self):
         self.assertEqual(self.request('/api/send',{'channel':0,'aux':3,'db':-10},admin=True,origin=False)[0],403)
-        for body in ({'channel':0,'aux':2,'db':-10},{'channel':True,'aux':3,'db':-10},{'channel':0,'aux':3,'db':float('nan')},{'channel':0,'aux':3,'db':-10,'reg':80}):
+        for body in ({'channel':0,'aux':9,'db':-10},{'channel':True,'aux':3,'db':-10},{'channel':0,'aux':3,'db':float('nan')},{'channel':0,'aux':3,'db':-10,'reg':80}):
             self.assertEqual(self.request('/api/send',body,admin=True)[0],400)
         self.assertEqual(self.request('/api/send',raw='{"channel":0,"aux":3,"aux":4,"db":-10}',admin=True)[0],400)
 
@@ -103,6 +103,25 @@ class Contract(unittest.TestCase):
             else:self.fail('Existing credential was not transferred')
         finally:
             process.terminate();process.wait(timeout=5);process.stderr.close()
+
+    def test_all_aux_are_available_and_names_follow_the_hardware(self):
+        state=self.request('/api/admin')[1]
+        self.assertEqual(state['availableAux'],list(range(1,9)))
+        self.assertEqual(state['channelNames']['23'],'Guitarra')
+        accesses=[]
+        try:
+            for aux in range(1,9):
+                invite,token=self.create(aux);accesses.append(invite)
+                status,state=self.request('/api/state',token=token)
+                self.assertEqual(status,200);self.assertEqual(state['aux'],aux)
+                self.assertEqual(len(state['channels']),26)
+                self.assertEqual(state['channels'][23]['name'],'Guitarra')
+                for other in range(1,9):
+                    if other==aux:continue
+                    self.assertEqual(self.request('/api/state?aux='+str(other),token=token)[0],403)
+                    self.assertEqual(self.request('/api/send',{'channel':0,'aux':other,'db':-40},token=token)[0],403)
+        finally:
+            for access in accesses:self.request('/api/admin/revoke',{'id':access['id']},admin=True)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--binary',required=True)

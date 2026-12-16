@@ -12,7 +12,7 @@ use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
 use std::time::{Duration, Instant};
 use hardware::Hardware;
 
-pub const AUXS: [u8; 2] = [3, 4];
+pub const AUXS: [u8; 8] = [1,2,3,4,5,6,7,8];
 pub type ApiResult<T> = Result<T, ApiError>;
 #[derive(Debug)]
 pub struct ApiError { pub status: u16, pub message: &'static str }
@@ -50,6 +50,7 @@ pub struct App {
     token: String,
     sessions: Mutex<BTreeMap<String,Session>>,
     cache: Mutex<BTreeMap<u8,Snapshot>>,
+    names: Mutex<BTreeMap<u8,String>>,
     hardware: Mutex<Box<dyn Hardware>>,
     writing: AtomicBool,
 }
@@ -82,11 +83,12 @@ fn params(url: &str, max: usize) -> ApiResult<BTreeMap<String,String>> {
 impl App {
     pub fn new(config: Config, hardware: Box<dyn Hardware>) -> Result<Self,String> {
         let cache=AUXS.iter().map(|&aux|(aux,Snapshot{channels:Vec::new(),updated:None})).collect();
-        Ok(Self { config, token:random_hex(32)?, sessions:Mutex::new(BTreeMap::new()), cache:Mutex::new(cache), hardware:Mutex::new(hardware), writing:AtomicBool::new(false) })
+        Ok(Self { config, token:random_hex(32)?, sessions:Mutex::new(BTreeMap::new()), cache:Mutex::new(cache), names:Mutex::new(BTreeMap::new()), hardware:Mutex::new(hardware), writing:AtomicBool::new(false) })
     }
     pub fn poll_once(&self) {
         let mut device=self.hardware.lock().unwrap();
         if let Ok(values)=device.snapshot() {
+            *self.names.lock().unwrap()=device.names();
             let mut cache=self.cache.lock().unwrap();
             for aux in AUXS {
                 let registers: Vec<_>=(0..26).map(|ch|hardware::register(ch,aux).unwrap()).collect();
@@ -125,7 +127,7 @@ impl App {
     }
     fn invite(&self, session: &Session) -> Value {
         let host=self.config.lan.unwrap_or(Ipv4Addr::LOCALHOST);
-        json!({"id":session.id,"name":session.name,"aux":session.aux,"ownChannel":session.own,"link":format!("http://{host}:{}/?live=1#session={}",self.config.port,session.token)})
+        json!({"id":session.id,"name":session.name,"aux":session.aux,"ownChannel":session.own,"expiresInSeconds":session.expires.saturating_duration_since(Instant::now()).as_secs(),"link":format!("http://{host}:{}/?live=1#session={}",self.config.port,session.token)})
     }
     pub fn import_sessions(&self, bytes: &[u8]) -> ApiResult<usize> {
         if bytes.len()>65536 { return Err(err(400,"Transferência de acessos muito grande")); }
@@ -157,14 +159,16 @@ impl App {
                     let identity=self.identity(ctx,requested)?;
                     let connected=self.fresh(identity.aux);
                     let cache=self.cache.lock().unwrap();
-                    let mut state=json!({"connected":connected,"aux":identity.aux,"channels":cache[&identity.aux].channels,"writableChannels":(0..26).collect::<Vec<_>>(),"ownChannel":identity.own,"musician":identity.name,"isOperator":identity.id=="operator","simulation":self.config.simulate,"backend":"rust"});
+                    let names=self.names.lock().unwrap();
+                    let channels:Vec<_>=cache[&identity.aux].channels.iter().map(|source|{let mut source=source.clone();let id=source["id"].as_u64().unwrap() as u8;if let Some(name)=names.get(&id){source["name"]=json!(name);}source}).collect();
+                    let mut state=json!({"connected":connected,"aux":identity.aux,"channels":channels,"writableChannels":(0..26).collect::<Vec<_>>(),"ownChannel":identity.own,"musician":identity.name,"isOperator":identity.id=="operator","simulation":self.config.simulate,"backend":"rust"});
                     if identity.id=="operator" { state["writeToken"]=json!(self.token); }
                     Ok(Reply::json(200,state))
                 },
                 "/api/admin"=>{
                     self.require_admin(ctx,false)?;
                     let sessions: Vec<_>=self.sessions.lock().unwrap().values().filter(|s|s.expires>Instant::now()).map(|s|json!({"id":s.id,"name":s.name,"aux":s.aux,"ownChannel":s.own,"revoked":s.revoked})).collect();
-                    Ok(Reply::json(200,json!({"token":self.token,"sessions":sessions,"lanAddress":self.config.lan.map(|ip|ip.to_string()),"connected":AUXS.iter().any(|&a|self.fresh(a)),"availableAux":AUXS,"simulation":self.config.simulate,"backend":"rust"})))
+                    Ok(Reply::json(200,json!({"token":self.token,"sessions":sessions,"lanAddress":self.config.lan.map(|ip|ip.to_string()),"connected":AUXS.iter().any(|&a|self.fresh(a)),"availableAux":AUXS,"channelNames":self.names.lock().unwrap().clone(),"simulation":self.config.simulate,"backend":"rust"})))
                 },
                 "/api/admin/invite"=>{
                     self.require_admin(ctx,true)?;
@@ -247,13 +251,13 @@ mod tests {
     fn create(app:&App,aux:u8)->Value{let (status,value)=call(app,context(app,"POST","/api/admin/create",None,true),json!({"name":"Ana","aux":aux,"ownChannel":21}));assert_eq!(status,201);value}
     fn token(invite:&Value)->&str{invite["link"].as_str().unwrap().split("#session=").nth(1).unwrap()}
     #[test]
-    fn mapping_all_channels_and_flag_preservation(){for aux in AUXS{for ch in 0..26{assert_eq!(hardware::register(ch,aux),Some(0x40+ch as u16*0x3e+0x0d+aux as u16-1));assert_eq!(hardware::encode_db(0xc000,-60.0).unwrap(),0xc258);}}assert!(hardware::register(26,3).is_none());assert!(hardware::register(0,2).is_none());assert!(hardware::encode_db(0,f64::NAN).is_err());}
+    fn mapping_all_channels_and_flag_preservation(){for aux in AUXS{for ch in 0..26{assert_eq!(hardware::register(ch,aux),Some(0x40+ch as u16*0x3e+0x0d+aux as u16-1));assert_eq!(hardware::encode_db(0xc000,-60.0).unwrap(),0xc258);}}assert!(hardware::register(26,3).is_none());assert!(hardware::register(0,9).is_none());assert!(hardware::encode_db(0,f64::NAN).is_err());}
     #[test]
     fn crc_length_and_unrelated_register_rejection(){let frame=wire::build_frame(6,&[0,0x4f,2,0x58,0,0x4d,4,0xb0]);assert_eq!(hardware::parse_registers(&frame),BTreeMap::from([(0x4f,600)]));let mut corrupt=frame.clone();corrupt[4]^=1;assert!(hardware::parse_registers(&corrupt).is_empty());let mut trailing=frame;trailing.push(0);assert!(hardware::parse_registers(&trailing).is_empty());}
     #[test]
     fn simulator_never_changes_another_send(){let mut sim=SimHardware::default();let before=sim.snapshot().unwrap();sim.write(25,3,-32.0).unwrap();let after=sim.snapshot().unwrap();let changes:Vec<_>=after.iter().filter(|(r,v)|before[r]!=**v).map(|(r,_)|*r).collect();assert_eq!(changes,vec![hardware::register(25,3).unwrap()]);}
     #[test]
-    fn cross_aux_read_and_write_are_denied(){let app=app();for aux in AUXS{let invite=create(&app,aux);let other=7-aux;assert_eq!(call(&app,context(&app,"GET",&format!("/api/state?aux={other}"),Some(token(&invite)),false),json!(null)).0,403);assert_eq!(call(&app,context(&app,"POST","/api/send",Some(token(&invite)),false),json!({"channel":0,"aux":other,"db":-40})).0,403);let (status,state)=call(&app,context(&app,"GET","/api/state",Some(token(&invite)),false),json!(null));assert_eq!(status,200);assert_eq!(state["aux"],aux);assert!(state.get("writeToken").is_none());}}
+    fn cross_aux_read_and_write_are_denied(){let app=app();for aux in [3,4]{let invite=create(&app,aux);let other=7-aux;assert_eq!(call(&app,context(&app,"GET",&format!("/api/state?aux={other}"),Some(token(&invite)),false),json!(null)).0,403);assert_eq!(call(&app,context(&app,"POST","/api/send",Some(token(&invite)),false),json!({"channel":0,"aux":other,"db":-40})).0,403);let (status,state)=call(&app,context(&app,"GET","/api/state",Some(token(&invite)),false),json!(null));assert_eq!(status,200);assert_eq!(state["aux"],aux);assert!(state.get("writeToken").is_none());}}
     #[test]
     fn revoking_one_access_keeps_the_other_active(){let app=app();let a=create(&app,3);let b=create(&app,4);assert_eq!(call(&app,context(&app,"POST","/api/admin/revoke",None,true),json!({"id":a["id"]})).0,200);assert_eq!(call(&app,context(&app,"GET","/api/state",Some(token(&a)),false),json!(null)).0,403);assert_eq!(call(&app,context(&app,"POST","/api/send",Some(token(&a)),false),json!({"channel":0,"aux":3,"db":-40})).0,403);assert_eq!(call(&app,context(&app,"GET","/api/state",Some(token(&b)),false),json!(null)).0,200);}
     #[test]
@@ -270,4 +274,29 @@ mod tests {
     fn imported_credentials_keep_existing_links_without_disk_storage(){let app=app();let old="existing_secure_token_from_python_0123456789";let data=json!([{"id":"0123456789abcdef01234567","name":"Ana","aux":3,"ownChannel":23,"token":old,"remaining_seconds":60}]);assert_eq!(app.import_sessions(&serde_json::to_vec(&data).unwrap()).unwrap(),1);let (status,reply)=call(&app,context(&app,"GET","/api/state",Some(old),false),json!(null));assert_eq!(status,200);assert_eq!(reply["ownChannel"],23);let recovered=call(&app,context(&app,"GET","/api/admin/invite?id=0123456789abcdef01234567",None,true),json!(null)).1;assert!(recovered["link"].as_str().unwrap().ends_with(old));}
     #[test]
     fn expired_and_revoked_invites_cannot_be_recovered(){let app=app();let invite=create(&app,3);app.sessions.lock().unwrap().get_mut(invite["id"].as_str().unwrap()).unwrap().expires=Instant::now()-Duration::from_secs(1);let url=format!("/api/admin/invite?id={}",invite["id"].as_str().unwrap());assert_eq!(call(&app,context(&app,"GET",&url,None,true),json!(null)).0,404);assert_eq!(call(&app,context(&app,"GET","/api/state",Some(token(&invite)),false),json!(null)).0,403);}
+    #[test]
+    fn all_eight_aux_are_isolated_for_every_session(){
+        let app=app();
+        for aux in AUXS{
+            let invite=create(&app,aux);
+            let (status,state)=call(&app,context(&app,"GET","/api/state",Some(token(&invite)),false),json!(null));
+            assert_eq!(status,200);assert_eq!(state["aux"],aux);assert_eq!(state["channels"][0]["name"],"Voz");
+            for other in AUXS{if other==aux{continue;}
+                assert_eq!(call(&app,context(&app,"GET",&format!("/api/state?aux={other}"),Some(token(&invite)),false),json!(null)).0,403);
+                assert_eq!(call(&app,context(&app,"POST","/api/send",Some(token(&invite)),false),json!({"channel":0,"aux":other,"db":-40})).0,403);
+            }
+            assert_eq!(call(&app,context(&app,"POST","/api/send",Some(token(&invite)),false),json!({"channel":0,"aux":aux,"db":-40})).0,200);
+        }
+    }
+    #[test]
+    fn names_are_read_only_validated_and_not_markup(){
+        let name=wire::build_frame(0x2e,b"\x17Guitarra\0");
+        assert_eq!(hardware::parse_name(&name),Some((23,"Guitarra".into())));
+        assert!(hardware::parse_name(&wire::build_frame(0x2f,b"\x17write")).is_none());
+        assert!(hardware::parse_name(&wire::build_frame(0x2e,b"\x3cUnknown")).is_none());
+        assert!(hardware::parse_name(&wire::build_frame(0x2e,b"\x17bad\nname")).is_none());
+        assert!(hardware::parse_name(&wire::build_frame(0x2e,b"\x17\xff")).is_none());
+        assert_eq!(hardware::parse_name(&wire::build_frame(0x2e,b"\x17\0")),Some((23,String::new())));
+    }
+
 }

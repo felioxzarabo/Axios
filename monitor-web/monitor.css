@@ -102,3 +102,5 @@
 #invite-title{font-size:20px;line-height:1.4;overflow-wrap:anywhere}#invite-result > .subtitle{margin-bottom:12px}
 .invite-code{margin:16px 0;background:#fff;border-radius:10px;padding:12px;max-width:304px;color:#152638;text-align:center}.invite-code img{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}.invite-code figcaption{font-size:12px;line-height:18px;margin-top:6px}
 @media(max-width:700px){.session-row{gap:8px}.session-select{padding:10px}.session-info .subtitle{font-size:14px}.session-row .revoke{font-size:14px;padding:10px}.invite-code{margin-left:auto;margin-right:auto}.access-help{font-size:15px}}
+
+.source-kind[hidden]{display:none}

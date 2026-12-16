@@ -9,6 +9,7 @@ use crate::AUXS;
 pub trait Hardware: Send {
     fn snapshot(&mut self)->io::Result<BTreeMap<u16,u16>>;
     fn write(&mut self,channel:u8,aux:u8,db:f64)->io::Result<f64>;
+    fn names(&self)->BTreeMap<u8,String>{BTreeMap::new()}
 }
 pub fn register(channel:u8,aux:u8)->Option<u16>{
     (channel<26 && AUXS.contains(&aux)).then(||0x40+channel as u16*0x3e+0x0d+aux as u16-1)
@@ -32,11 +33,19 @@ pub fn parse_registers(data:&[u8])->BTreeMap<u16,u16>{
     if payload.len()%4!=0{return BTreeMap::new();}
     payload.chunks_exact(4).filter_map(|p|{let reg=u16::from_be_bytes([p[0],p[1]]);let val=u16::from_be_bytes([p[2],p[3]]);registers().contains(&reg).then_some((reg,val))}).collect()
 }
+pub fn parse_name(data:&[u8])->Option<(u8,String)>{
+    let (0x2e,payload)=verified(data)? else{return None;};
+    let (&channel,bytes)=payload.split_first()?;
+    if channel>=26 || bytes.len()>128{return None;}
+    let name=std::str::from_utf8(bytes).ok()?.trim_matches('\0').trim();
+    if name.chars().count()>64 || name.chars().any(|c|c.is_control()){return None;}
+    Some((channel,name.to_string()))
+}
 fn timeout()->io::Error{io::Error::new(io::ErrorKind::TimedOut,"mixer response not confirmed")}
-pub struct UdpHardware { socket:UdpSocket,target:SocketAddr }
+pub struct UdpHardware { socket:UdpSocket,target:SocketAddr,names:BTreeMap<u8,String>,next_name:u8 }
 impl UdpHardware {
     pub fn new(target:SocketAddr)->io::Result<Self>{
-        let socket=UdpSocket::bind("0.0.0.0:0")?;socket.set_read_timeout(Some(Duration::from_millis(120)))?;Ok(Self{socket,target})
+        let socket=UdpSocket::bind("0.0.0.0:0")?;socket.set_read_timeout(Some(Duration::from_millis(120)))?;Ok(Self{socket,target,names:BTreeMap::new(),next_name:0})
     }
     fn identify(&self)->io::Result<()>{
         self.socket.send_to(&wire::build_frame(0,&[0]),self.target)?;
@@ -67,17 +76,44 @@ impl UdpHardware {
 }
 impl Hardware for UdpHardware {
     fn snapshot(&mut self)->io::Result<BTreeMap<u16,u16>>{
-        let regs=registers();self.socket.send_to(&wire::build_param_read_frame(&regs),self.target)?;
-        let end=Instant::now()+Duration::from_millis(700);let mut buf=[0;4096];let mut values=BTreeMap::new();
-        while Instant::now()<end {
+        let regs=registers();let mut buf=[0;4096];let mut values=BTreeMap::new();
+        // Keep replies below the short-frame length limit: 52 pairs per response.
+        for chunk in regs.chunks(52){
+            self.socket.send_to(&wire::build_param_read_frame(chunk),self.target)?;
+            let end=Instant::now()+Duration::from_millis(180);
+            while Instant::now()<end {
+                match self.socket.recv_from(&mut buf){
+                    Ok((n,peer)) if peer==self.target=>{
+                        values.extend(parse_registers(&buf[..n]));
+                        if let Some((ch,name))=parse_name(&buf[..n]){self.names.insert(ch,name);}
+                        if chunk.iter().all(|reg|values.contains_key(reg)){break;}
+                    },
+                    Ok(_)=>{},
+                    Err(e) if [io::ErrorKind::WouldBlock,io::ErrorKind::TimedOut].contains(&e.kind())=>{},
+                    Err(e)=>return Err(e),
+                }
+            }
+        }
+        // Four names per cycle: bounded work, all 26 refreshed about every 7 seconds.
+        let pending:Vec<_>=(0..4).map(|i|(self.next_name+i)%26).collect();
+        self.next_name=(self.next_name+4)%26;
+        for &ch in &pending{self.socket.send_to(&wire::build_frame(0x2e,&[ch]),self.target)?;}
+        let end=Instant::now()+Duration::from_millis(120);let mut seen=std::collections::BTreeSet::new();
+        while Instant::now()<end{
             match self.socket.recv_from(&mut buf){
-                Ok((n,peer)) if peer==self.target=>{values.extend(parse_registers(&buf[..n]));if values.len()==regs.len(){break;}},
+                Ok((n,peer)) if peer==self.target=>{
+                    values.extend(parse_registers(&buf[..n]));
+                    if let Some((ch,name))=parse_name(&buf[..n]){self.names.insert(ch,name);seen.insert(ch);}
+                    if pending.iter().all(|ch|seen.contains(ch)){break;}
+                },
                 Ok(_)=>{},
                 Err(e) if [io::ErrorKind::WouldBlock,io::ErrorKind::TimedOut].contains(&e.kind())=>{},
                 Err(e)=>return Err(e),
             }
-        }Ok(values)
+        }
+        Ok(values)
     }
+    fn names(&self)->BTreeMap<u8,String>{self.names.clone()}
     fn write(&mut self,channel:u8,aux:u8,db:f64)->io::Result<f64>{
         let reg=register(channel,aux).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"invalid destination"))?;
         encode_db(0,db)?;self.identify()?;
@@ -91,6 +127,7 @@ impl Hardware for UdpHardware {
 pub struct SimHardware { pub values:BTreeMap<u16,u16> }
 impl Default for SimHardware{fn default()->Self{Self{values:registers().into_iter().map(|reg|(reg,0)).collect()}}}
 impl Hardware for SimHardware {
+    fn names(&self)->BTreeMap<u8,String>{BTreeMap::from([(0,"Voz".into()),(23,"Guitarra".into())])}
     fn snapshot(&mut self)->io::Result<BTreeMap<u16,u16>>{Ok(self.values.clone())}
     fn write(&mut self,channel:u8,aux:u8,db:f64)->io::Result<f64>{
         let reg=register(channel,aux).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"invalid destination"))?;
